@@ -12,21 +12,22 @@ import { resolve } from 'path'
 import deepCopy from 'json-deep-copy'
 
 const pack = JSON.parse(
-  fs.readFileSync(resolve(__dirname, '../../package.json'), 'utf8')
+  fs.readFileSync(resolve(import.meta.dirname, '../../package.json'), 'utf8')
 )
 
 const entryPug = resolve(
-  __dirname,
+  import.meta.dirname,
   '../../src/app/views/index.pug'
 )
 const targetFilePath = resolve(
-  __dirname,
+  import.meta.dirname,
   '../../dist/index.html'
 )
 const pugContent = fs.readFileSync(entryPug, 'utf-8')
 const defaultAIPreset = {
   baseURLAI: 'https://ai.electerm.org/api/ai',
   apiPathAI: '/chat/completions',
+  requiresApiKey: true,
   modelAI: 'free',
   authHeaderNameAI: 'Authorization: Bearer',
   id: 'ai.electerm.org',
@@ -37,6 +38,7 @@ const data = {
   version: pack.version,
   siteName: pack.name,
   isDev: false,
+  isWebApp: true,
   cdn: '',
   // the template interpolates this; a static build always sits at the root
   basePath: '',

@@ -43,3 +43,17 @@ test('sqlite: unknown table resolves without error', async () => {
 })
 
 testDbContract(dbAction, 'bookmarks', 'sqlite')
+
+test('a concurrent legacy settings save preserves the migrated AI selection', async () => {
+  const { saveUserConfig } = await import('../../src/app/lib/user-config.js')
+  const key = { _id: 'userConfig' }
+  const legacy = { apiKeyAI: 'fixture', modelAI: 'old-model' }
+  await dbAction('data', 'insert', { ...key, ...legacy })
+  await Promise.all([
+    saveUserConfig({ activeAIConfigId: 'profile', fontSize: 18 }),
+    saveUserConfig({ ...legacy, scrollback: 500 })
+  ])
+  assert.deepEqual(await dbAction('data', 'findOne', key), {
+    ...key, activeAIConfigId: 'profile', fontSize: 18, scrollback: 500
+  })
+})

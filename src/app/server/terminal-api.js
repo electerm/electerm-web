@@ -2,6 +2,7 @@
  * run cmd with terminal
  */
 
+import { supportsLocalCwd } from './local-cwd.js'
 import { terminals } from './remote-common.js'
 import { terminal, testConnection } from './session.js'
 import { isDev } from '../common/runtime-constants.js'
@@ -129,14 +130,9 @@ export function createTerm (ws, msg) {
   const { id, body } = msg
   terminal(body, ws)
     .then(r => {
-      const data = isDev
-        ? {
-            pid: r.pid,
-            port: process.env.PORT
-          }
-        : {
-            pid: r.pid
-          }
+      const data = { pid: r.pid }
+      if (isDev) data.port = process.env.PORT
+      if (r.isLocal && supportsLocalCwd) data.supportsLocalCwd = true
       ws.s({
         id,
         data

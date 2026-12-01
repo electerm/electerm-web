@@ -4,7 +4,8 @@
 import log from '../common/log.js'
 import { listItermThemes } from '../lib/iterm-theme.js'
 import { listSerialPorts } from '../lib/serial-port.js'
-import { dbAction } from './db.js'
+import { dbAction as databaseAction } from './db.js'
+import { withChatFiles } from './ai-chat-files.js'
 import { tables } from '../db/common.js'
 import { createLoadInitData } from './init-data.js'
 import { encryptAsync, decryptAsync } from '../lib/enc.js'
@@ -45,6 +46,7 @@ import { checkHost } from './check-host.js'
 // The startup read is the renderer's first db call: a brand new db has to be
 // seeded before the tables are read, or the store stays empty for the session
 // (the upgrade module owns that rule, see ./init-data.js).
+const { dbAction, saveAIChatImageTurn } = withChatFiles(databaseAction)
 const loadInitData = createLoadInitData(dbAction, tables, ensureDbInit)
 
 const globs = {
@@ -59,6 +61,7 @@ const globs = {
   showItemInFolder,
   dbAction,
   loadInitData,
+  saveAIChatImageTurn,
   lookup,
   watchFile,
   unwatchFile,
@@ -150,7 +153,7 @@ export function runSync (ws, msg) {
       })
     })
     .catch(err => {
-      log.error(id, func, args, err)
+      log.error(id, func, err.message)
       // An Error instance does not survive JSON: it serialises to {} and the
       // renderer then rejects with "Error: undefined". Send the fields the
       // client actually reads, like the invalid-function reply above.

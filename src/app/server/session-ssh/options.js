@@ -3,7 +3,7 @@ import os from 'os'
 import path from 'path'
 import pick from 'lodash/pick.js'
 import log from '../../common/log.js'
-import { algDefault } from '../ssh2-alg.js'
+import { bookmarkAlgorithms } from '../ssh2-alg.js'
 
 export const endpointFields = [
   'host', 'port', 'username', 'password', 'privateKey', 'privateKeyPath',
@@ -38,14 +38,10 @@ export function getAgentOptions ({ useSshAgent, sshAgent, agentForward }) {
 }
 
 export function getShareOptions (initOptions) {
-  const algorithms = algDefault()
-  for (const key of ['serverHostKey', 'cipher', 'compress']) {
-    if (initOptions[key]?.length) algorithms[key] = initOptions[key].slice()
-  }
   return {
     ...pick(initOptions, ['readyTimeout', 'keepaliveCountMax', 'keepaliveInterval']),
     tryKeyboard: true,
-    algorithms
+    algorithms: bookmarkAlgorithms(initOptions)
   }
 }
 

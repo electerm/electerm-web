@@ -675,6 +675,11 @@ function setupTlsRelay (ws, tlsSocket, tcpSocket) {
     }
   }
 
+  if (ws.readyState !== 1) {
+    cleanup('WebSocket')
+    return
+  }
+
   // TLS Socket -> WebSocket (RDP server -> browser)
   tlsSocket.on('data', (data) => {
     tlsBytesForwarded += data.length
@@ -773,6 +778,11 @@ function handleConnection (ws, options = {}, bufferedMessages = []) {
         request.x224ConnectionRequest,
         options
       )
+      if (ws.readyState !== 1) {
+        tlsSocket.destroy()
+        tcpSocket.destroy()
+        return
+      }
 
       // Step 6: Build and send RDCleanPath response
       const serverAddr = `${host}:${port}`

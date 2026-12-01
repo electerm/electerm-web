@@ -1,6 +1,7 @@
 import log from '../common/log.js'
 import uid from '../common/uid.js'
 import expressWs from 'express-ws'
+import { supportsLocalCwd, watchLocalCwd } from '../server/local-cwd.js'
 import { normalizeExitStatus } from '../common/exit-status.js'
 import { initWs } from '../server/dispatch-center.js'
 import {
@@ -47,6 +48,11 @@ function hasIncompleteTrailingUtf8 (bufs) {
   return cont < needed
 }
 
+function closeFailedSession (ws, err) {
+  log.error('Failed to start remote session', err)
+  ws.close(1011, 'Failed to start remote session')
+}
+
 export function wsRoutes (app, auth) {
   const wsInstance = expressWs(app, undefined, {
     wsOptions: {
@@ -65,7 +71,7 @@ export function wsRoutes (app, auth) {
     const { pid } = req.params
     const term = terminals(pid)
     log.debug('ws: connected to spice session ->', pid)
-    term.start(query, ws)
+    term.start(query, ws).catch(err => closeFailedSession(ws, err))
     ws.on('error', (err) => {
       log.error(err)
     })
@@ -156,7 +162,9 @@ export function wsRoutes (app, auth) {
 
     term._detachTerminalSocket?.()
 
+    let cwdWatcher
     const onTermData = function (data) {
+      cwdWatcher?.refresh()
       // Check if zmodem session is active and handle data
       if (zmodemManager.isActive(transferId)) {
         // Let zmodem handle the data, but still log it
@@ -305,14 +313,11 @@ export function wsRoutes (app, auth) {
     function closeSocket (endSession) {
       if (onCloseCalled) return
       onCloseCalled = true
+      cwdWatcher?.close()
       // Deliver trailing output before the client handles the session exit.
       clearTimeout(sendTimeout)
       if (endSession && ws.readyState === 1) {
-        try {
-          flushBufferedData()
-          ws.s(Object.assign({ action: 'session-exit' },
-            exitStatus || normalizeExitStatus(null, null)))
-        } catch (_) {}
+        try { flushBufferedData() } catch (_) {}
       }
       term.off('exit', onTermExit)
       term.off('data', onTermData)
@@ -328,6 +333,13 @@ export function wsRoutes (app, auth) {
       // Clean up xmodem session
       xmodemManager.destroySession(transferId)
       if (endSession) {
+        // Transfer teardown can send control frames. Send the exit status last.
+        if (ws.readyState === 1) {
+          try {
+            ws.s(Object.assign({ action: 'session-exit' },
+              exitStatus || normalizeExitStatus(null, null)))
+          } catch (_) {}
+        }
         term.kill()
         log.debug('Closed terminal ' + pid)
       }
@@ -372,6 +384,16 @@ export function wsRoutes (app, auth) {
               }
               return
             }
+            if (parsed.action === 'follow-local-cwd') {
+              cwdWatcher?.close()
+              cwdWatcher = null
+              if (term.isLocal && supportsLocalCwd && parsed.enabled === true) {
+                cwdWatcher = watchLocalCwd(term.term.pid, cwd => {
+                  if (ws.readyState === 1) ws.s({ action: 'local-cwd', cwd })
+                })
+              }
+              return
+            }
             if (parsed.action === 'keepalive') {
               // Write \n to the PTY.  In canonical mode the TTY line discipline
               // only delivers data to read() when a newline completes the line,
@@ -409,7 +431,7 @@ export function wsRoutes (app, auth) {
     const { width, height } = req.query
     const term = terminals(req.params.pid)
     term.ws = ws
-    term.start(width, height)
+    term.start(width, height).catch(err => closeFailedSession(ws, err))
     const { pid } = term
     log.debug('ws: connected to rdp session ->', pid)
     ws.on('error', log.error)
@@ -419,7 +441,7 @@ export function wsRoutes (app, auth) {
     const { pid } = req.params
     const term = terminals(pid)
     term.ws = ws
-    term.start(query)
+    term.start(query.width, query.height).catch(err => closeFailedSession(ws, err))
     log.debug('ws: connected to vnc session ->', pid)
     ws.on('error', log.error)
   })

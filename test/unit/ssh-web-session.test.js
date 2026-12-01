@@ -12,6 +12,7 @@ import { tryBind } from '../../src/app/lib/free-port.js'
 import { wsRoutes } from '../../src/app/routes/ws.js'
 import globalState from '../../src/app/server/global-state.js'
 import { firstHopOptions } from '../../src/app/server/session-ssh/hops.js'
+import { bookmarkAlgorithms, canRetryWithAltAlgorithms } from '../../src/app/server/ssh2-alg.js'
 import ssh2 from '../../src/app/server/ssh2.js'
 
 const host = '127.0.0.1'
@@ -26,6 +27,16 @@ test('reusing a jump-host bookmark keeps saved credentials with their endpoint',
   assert.equal(first.connectionHoppings[0].password, destination.password)
   assert.equal(first.connectionHoppings[0].interactiveValues, destination.interactiveValues)
   assert.deepEqual(bookmark.connectionHoppings, [jump])
+})
+
+test('both SSH attempts honor explicit bookmark algorithm preferences', () => {
+  const bookmark = { cipher: ['aes256-ctr', 'unknown', 'aes128-ctr'] }
+  for (const legacy of [false, true]) {
+    assert.deepEqual(bookmarkAlgorithms(bookmark, legacy).cipher, ['aes256-ctr', 'aes128-ctr'])
+    assert.throws(() => bookmarkAlgorithms({ kex: ['unknown'] }, legacy), /No supported SSH kex/)
+  }
+  assert.equal(canRetryWithAltAlgorithms(new Error('no matching C->S cipher'), bookmark), false)
+  assert.equal(canRetryWithAltAlgorithms(new Error('no matching host key format'), bookmark), true)
 })
 
 test('the web client can manage a live SSH tunnel and receives final output before exit', { timeout: 10000 }, async t => {
@@ -87,6 +98,10 @@ test('the web client can manage a live SSH tunnel and receives final output befo
       common.send(JSON.stringify({ id: msg.id, results: ['trust'] }))
     }
   })
+
+  const { supported, defaults } = await request({ action: 'ssh-algorithms' })
+  assert.ok(defaults.kex.every(name => supported.kex.includes(name)))
+  assert.ok(supported.serverHostKey.includes('ssh-ed25519'))
 
   const { pid } = await request({
     action: 'create-terminal',

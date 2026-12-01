@@ -2,7 +2,7 @@ import { sshKeysPath } from '../../common/runtime-constants.js'
 import fs from 'fs'
 import path from 'path'
 import log from '../../common/log.js'
-import { algAlt, canRetryWithAltAlgorithms } from '../ssh2-alg.js'
+import { bookmarkAlgorithms, canRetryWithAltAlgorithms } from '../ssh2-alg.js'
 import { Client } from '../ssh2.js'
 import proxySock from '../socks.js'
 import { maybeProxyCommand } from '../ssh-proxy-command.js'
@@ -86,7 +86,7 @@ async function connectWithCredentials (session, credentials, {
   }
   if (keyboardOnly) delete options.password
   if (!upstream) {
-    if (session.altAlg) options.algorithms = algAlt()
+    if (session.altAlg) options.algorithms = bookmarkAlgorithms(session.initOptions, true)
     session.connectOptions = options
   }
   let askedPassphrase = false
@@ -95,9 +95,9 @@ async function connectWithCredentials (session, credentials, {
       return await connectAttempt(session, options, settings)
     } catch (err) {
       if (session.prompts.aborted || typeof err?.message !== 'string') throw err
-      if (!upstream && !session.altAlg && canRetryWithAltAlgorithms(err)) {
+      if (!upstream && !session.altAlg && canRetryWithAltAlgorithms(err, session.initOptions)) {
         session.altAlg = true
-        options.algorithms = algAlt()
+        options.algorithms = bookmarkAlgorithms(session.initOptions, true)
       } else if (settings.allowMfaRetry && err.message === '2FA_RETRY') {
         settings.allowMfaRetry = false
         delete options.password

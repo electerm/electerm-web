@@ -33,6 +33,7 @@ import {
   startTerminalLogFile
 } from './terminal-api.js'
 import globalState from './global-state.js'
+import { algorithmChoices } from './ssh2-supported.js'
 
 /**
  * add ws.s function
@@ -50,19 +51,40 @@ const wsDec = (ws) => {
   ws.on('error', log.error)
   // Returns a disposer: a prompt can be taken back before it is ever answered,
   // and the listener would otherwise sit on the long-lived ws forever.
-  ws.once = (callack, id) => {
-    const func = (evt) => {
-      const arg = JSON.parse(evt.data)
-      if (id === arg.id) {
-        callack(arg)
-        ws.removeEventListener('message', func)
+  ws.once = (callback, id) => {
+    const func = (message) => {
+      let arg
+      try { arg = JSON.parse(message) } catch { return }
+      if (id === arg?.id) {
+        ws.off('message', func)
+        callback(arg)
       }
     }
-    ws.addEventListener('message', func)
-    return () => ws.removeEventListener('message', func)
+    ws.on('message', func)
+    return () => ws.off('message', func)
   }
   ws._socket.setKeepAlive(true, 30 * 1000)
 }
+
+const commonHandlers = new Map(Object.entries({
+  fetch,
+  sync,
+  fs,
+  runSync,
+  'ssh-algorithms': (ws, { id }) => ws.s({ id, data: algorithmChoices() }),
+  'create-terminal': (ws, msg) => msg.body?.termType === 'ftp'
+    ? ws.s({ id: msg.id, data: { pid: 'ok' } })
+    : createTerm(ws, msg),
+  'test-terminal': testTerm,
+  'manage-ssh-tunnel': manageTunnel,
+  'resize-terminal': resize,
+  'toggle-terminal-log': toggleTerminalLog,
+  'toggle-terminal-log-timestamp': toggleTerminalLogTimestamp,
+  'set-terminal-log-path': setTerminalLogPath,
+  'start-terminal-log-file': startTerminalLogFile,
+  'run-cmd': runCmd,
+  'exec-cmd': execCmd
+}))
 
 export function initWs (app) {
   // sftp function
@@ -176,52 +198,21 @@ export function initWs (app) {
     clientAssetEvents.on('change', sendAssets)
     ws.on('close', () => clientAssetEvents.off('change', sendAssets))
     ws.on('message', async (message) => {
+      let msg
       try {
-        const msg = JSON.parse(message)
-        const { action, body = {}, id } = msg
+        msg = JSON.parse(message)
+        const { action } = msg
         if (msg.type === 'mcp-response-back') {
           globalState.emit('mcp-response', ws, msg)
           return
         }
-        if (action === 'fetch') {
-          fetch(ws, msg)
-        } else if (action === 'sync') {
-          sync(ws, msg)
-        } else if (action === 'fs') {
-          fs(ws, msg)
-        } else if (action === 'create-terminal') {
-          if (body.termType === 'ftp') {
-            ws.s({
-              id,
-              data: {
-                pid: 'ok'
-              }
-            })
-            return
-          }
-          createTerm(ws, msg)
-        } else if (action === 'test-terminal') {
-          testTerm(ws, msg)
-        } else if (action === 'manage-ssh-tunnel') {
-          manageTunnel(ws, msg)
-        } else if (action === 'resize-terminal') {
-          resize(ws, msg)
-        } else if (action === 'toggle-terminal-log') {
-          toggleTerminalLog(ws, msg)
-        } else if (action === 'toggle-terminal-log-timestamp') {
-          toggleTerminalLogTimestamp(ws, msg)
-        } else if (action === 'set-terminal-log-path') {
-          setTerminalLogPath(ws, msg)
-        } else if (action === 'start-terminal-log-file') {
-          startTerminalLogFile(ws, msg)
-        } else if (action === 'run-cmd') {
-          runCmd(ws, msg)
-        } else if (action === 'exec-cmd') {
-          execCmd(ws, msg)
-        } if (action === 'runSync') {
-          runSync(ws, msg)
-        }
+        // Prompt replies have only an id and are handled by their listener.
+        if (!action) return
+        const handler = commonHandlers.get(action)
+        if (!handler) throw new Error('Unknown common action')
+        await handler(ws, msg)
       } catch (e) {
+        if (msg?.id) ws.s({ id: msg.id, error: { message: e.message } })
         log.error(e)
       }
     })

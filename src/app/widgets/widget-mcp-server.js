@@ -5,6 +5,7 @@
  * Uses a simple local MCP implementation
  */
 
+import { isIPv6 } from 'node:net'
 import crypto from 'crypto'
 import { McpServer } from '../mcp/server/mcp.js'
 import { StreamableHTTPServerTransport } from '../mcp/server/streamableHttp.js'
@@ -202,14 +203,15 @@ function loopbackAliases (host) {
   if (bare !== '127.0.0.1' && bare !== 'localhost' && bare !== '::1') {
     return []
   }
-  return ['127.0.0.1', 'localhost', '::1', '[::1]']
+  return ['127.0.0.1', 'localhost', '::1']
 }
 
 function buildAllowedHosts (host, port) {
   const out = new Set()
   for (const h of [host, ...loopbackAliases(host)]) {
-    out.add(h)
-    out.add(`${h}:${port}`)
+    const urlHost = isIPv6(h) ? `[${h}]` : h
+    out.add(urlHost)
+    out.add(`${urlHost}:${port}`)
   }
   return out
 }
@@ -1259,7 +1261,7 @@ class ElectermMCPServer {
     // Both run before the body parser so an unauthenticated request is refused
     // before its JSON is read.
     const bindHost = String(host || '127.0.0.1').trim().toLowerCase()
-    const allowedHosts = buildAllowedHosts(bindHost, port)
+    let allowedHosts
     // bound to 0.0.0.0/:: any hostname reaches us, so the Host check cannot
     // mean anything; the API key is the only boundary left in that case
     const checkHostHeader = !isWildcardBind(bindHost)
@@ -1446,15 +1448,19 @@ class ElectermMCPServer {
 
         globalState.on('mcp-response', this.onMcpResponse)
         globalState.on('common-ws-close', this.onPageClose)
+        const boundPort = this.httpServer.address().port
+        allowedHosts = buildAllowedHosts(bindHost, boundPort)
+        const urlHost = isIPv6(bindHost) ? `[${bindHost}]` : bindHost
+        const url = `http://${urlHost}:${boundPort}/mcp`
         const serverInfo = {
           // the key rides in the URL so that "copy the URL" is the whole
           // client setup: paste it, done, no header to find a field for
-          url: `http://${host}:${port}/mcp?apiKey=${encodeURIComponent(self.config.apiKey)}`,
+          url: `${url}?apiKey=${encodeURIComponent(self.config.apiKey)}`,
           protocol: 'mcp',
           version: self.mcpServer.supportedProtocolVersions[0],
           apiKey: self.config.apiKey
         }
-        const msg = `MCP Server is running at http://${host}:${port}/mcp (API key required)`
+        const msg = `MCP Server is running at ${url} (API key required)`
         self.logLine('info', `API key required, ${Object.keys(self.config).length} config options applied`)
         resolve({
           serverInfo,

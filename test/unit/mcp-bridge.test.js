@@ -42,3 +42,35 @@ test('MCP calls follow connected pages and in-flight replies stay with their sen
   first.emit('close')
   await assert.rejects(listTabs(), /No Electerm page connected/)
 })
+
+test('the MCP widget advertises its listening URL and closes an active SSE stream', { timeout: 5000 }, async t => {
+  const server = new ElectermMCPServer({ host: '::1', port: 0, apiKey: 'fixture' })
+  let result
+  try {
+    result = await server.start()
+  } catch (err) {
+    if (!['EADDRNOTAVAIL', 'EAFNOSUPPORT'].includes(err.code)) throw err
+    return t.skip('IPv6 loopback unavailable')
+  }
+  const abort = new AbortController()
+  t.after(async () => {
+    abort.abort()
+    if (server.httpServer) await server.stop()
+  })
+  const { url } = result.serverInfo
+  assert.equal(new URL(url).hostname, '[::1]')
+  const init = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })
+  })
+  assert.equal(init.status, 200)
+  await init.json()
+  const response = await fetch(url, {
+    headers: { 'mcp-session-id': init.headers.get('mcp-session-id') },
+    signal: abort.signal
+  })
+  assert.equal(response.headers.get('content-type'), 'text/event-stream')
+  const [body] = await Promise.all([response.text(), server.stop()])
+  assert.match(body, /: ping/)
+})

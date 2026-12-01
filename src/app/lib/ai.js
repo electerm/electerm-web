@@ -6,7 +6,8 @@ import {
   StringDecoder
 } from 'string_decoder'
 import log from '../common/log.js'
-import defaultSettings from '../common/config-default.js'
+import defaultSettings from '../common/ai-config-defaults.js'
+import { resolveChatImages } from './ai-chat-files.js'
 import { createProxyAgent } from './proxy-agent.js'
 import { errorMessageFromData } from './ai-response.js'
 import {
@@ -150,7 +151,7 @@ export const AIchatWithTools = async (messages, model, baseURL, path, apiKey, pr
     const client = await createAIClient(baseURL, apiKey, proxy, authHeaderName, headersForFormat(fmt))
     const requestData = buildRequest(fmt, {
       model,
-      messages,
+      messages: await resolveChatImages(messages),
       tools,
       stream: false
     })
@@ -173,7 +174,7 @@ export const AIchatWithTools = async (messages, model, baseURL, path, apiKey, pr
     if (controller && controller.signal.aborted) {
       return { aborted: true }
     }
-    log.error('AI chat with tools error', e)
+    log.error('AI chat with tools error', e.message)
     return { error: formatError(e) }
   } finally {
     if (requestId) {
@@ -218,7 +219,7 @@ export const AIchat = async (
 
     const requestData = buildRequest(fmt, {
       model,
-      messages: requestMessages,
+      messages: await resolveChatImages(requestMessages),
       stream: useStream
     })
 
@@ -263,8 +264,7 @@ export const AIchat = async (
     }
   } catch (e) {
     await readErrorStream(e)
-    log.error('AI chat error')
-    log.error(e)
+    log.error('AI chat error', e.message)
     return {
       error: formatError(e),
       stack: e.stack

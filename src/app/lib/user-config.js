@@ -5,19 +5,30 @@
 import { dbAction } from './db.js'
 import { userConfigId } from '../common/constants.js'
 import log from '../common/log.js'
+import aiDefaults from '../common/ai-config-defaults.js'
 
-export async function saveUserConfig (userConfig) {
+let pendingSave = Promise.resolve()
+
+export function saveUserConfig (userConfig) {
+  const save = pendingSave.then(() => persistUserConfig(userConfig))
+  pendingSave = save.catch(() => {})
+  return save
+}
+
+async function persistUserConfig (userConfig) {
   const q = {
     _id: userConfigId
   }
-  delete userConfig.host
-  delete userConfig.terminalTypes
-  delete userConfig.tokenElecterm
-  delete userConfig.port
-  delete userConfig.server
-  delete userConfig.wsPort
-  delete userConfig.wsHost
-  delete userConfig.useSystemTitleBar
+  const stored = await dbAction('data', 'findOne', q)
+  const config = { ...stored, ...userConfig, ...q }
+  delete config.host
+  delete config.terminalTypes
+  delete config.tokenElecterm
+  delete config.port
+  delete config.server
+  delete config.wsPort
+  delete config.wsHost
+  delete config.useSystemTitleBar
   // `debug` is the one setting that changes the log level itself, and the app
   // is already running when it is flipped -- apply it here so the trace shows
   // up without a restart (the server process picks it up per session, see
@@ -25,10 +36,10 @@ export async function saveUserConfig (userConfig) {
   if ('debug' in userConfig) {
     log.setDebugMode(!!userConfig.debug)
   }
-  await dbAction('data', 'update', q, {
-    ...q,
-    ...userConfig
-  }, {
+  if ('activeAIConfigId' in config) {
+    for (const key of Object.keys(aiDefaults)) delete config[key]
+  }
+  await dbAction('data', 'update', q, config, {
     upsert: true
   })
 }

@@ -28,7 +28,13 @@ class TerminalVnc extends TerminalBase {
       host,
       port
     } = this.initOptions
+    const ws = this.ws
     const info = await this.hop()
+    if (ws.readyState !== 1) {
+      info?.socket?.destroy()
+      this.kill()
+      return
+    }
     const target = net.createConnection({
       port,
       host,
@@ -126,7 +132,7 @@ class TerminalVnc extends TerminalBase {
   kill = () => {
     log.debug('Closed vnc session ' + this.pid)
     if (this.ws) {
-      this.ws.close()
+      this.ws.close?.()
       delete this.ws
     }
     if (this.ssh) {
