@@ -8,7 +8,7 @@ import WebSocket from 'ws'
 import pug from 'pug'
 import { createBrowserAuth } from '../../src/app/lib/browser-auth.js'
 import { makeCaptcha } from '../../src/app/lib/login-captcha.js'
-import { decodeBase32, totpCode } from '../../src/app/lib/login-mfa.js'
+import { TOTP, Secret } from 'otpauth'
 
 const env = { ENABLE_AUTH: '1', HOST: '127.0.0.1', PORT: '5577', SERVER_PASS: '1', PUBLIC_ORIGIN: 'https://terminal.example' }
 
@@ -167,19 +167,20 @@ test('page bootstrap preserves text without emitting literal HTML delimiters', (
 const totpSecret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'
 const totpEnv = { ENABLE_TOTP: '1', TOTP_SECRET: totpSecret }
 const emailEnv = { ENABLE_EMAIL_2FA: '1', SMTP_HOST: 'mail.example', SMTP_FROM: 'login@example.com', AUTH_EMAIL: 'admin@example.com' }
-const currentTotp = () => totpCode(decodeBase32(totpSecret), Math.floor(Date.now() / 30000))
+const testTotp = new TOTP({ secret: Secret.fromBase32(totpSecret), digits: 6, period: 30, algorithm: 'SHA1' })
+const currentTotp = () => testTotp.generate()
 
 test('TOTP matches RFC 6238 SHA-1 test vector (six digits)', () => {
-  assert.equal(totpCode(decodeBase32(totpSecret), 1), '287082')
-  assert.throws(() => decodeBase32('ABC'))
+  assert.equal(testTotp.generate({ timestamp: 59000 }), '287082')
+  assert.throws(() => createBrowserAuth({ ...env, ...totpEnv, TOTP_SECRET: 'ABC' }), /TOTP_SECRET/)
   assert.throws(() => createBrowserAuth({ ...env, ...totpEnv, ENABLE_AUTH: '' }), /ENABLE_AUTH/)
   assert.throws(() => createBrowserAuth({ ...env, ENABLE_EMAIL_2FA: 'true' }), /SMTP_HOST/)
   assert.throws(() => createBrowserAuth({ ...env, CAPTCHA_TYPE: 'unknown' }), /CAPTCHA_TYPE/)
 })
 
 for (const type of ['image', 'slider']) {
-  test(type + ' CAPTCHA provides raster images without an answer field', () => {
-    const { answer, publicData } = makeCaptcha(type)
+  test(type + ' CAPTCHA provides raster images without an answer field', async () => {
+    const { answer, publicData } = await makeCaptcha(type)
     assert.match(publicData.image, /^data:image\/png;base64,/)
     assert.equal(publicData.answer, undefined)
     if (type === 'slider') {
@@ -292,4 +293,42 @@ test('expired CAPTCHA and second-factor challenges are rejected', async t => {
   now += 300001
   assert.equal((await f.post('/login', { challengeId, totpCode: currentTotp() })).status, 401)
   assert.equal(await f.status('electerm_session=' + challengeId), 401)
+})
+
+for (const type of ['image', 'slider']) {
+  test(type + ' CAPTCHA integration uses actual open-source renderer and rejects replay', async t => {
+    let answer
+    const f = await fixture(t, {
+      mfaOptions: {
+        captchaFactory: async kind => {
+          const challenge = await makeCaptcha(kind)
+          answer = challenge.answer
+          return challenge
+        }
+      }
+    }, { CAPTCHA_TYPE: type })
+    const response = await f.post('/login-captcha', {})
+    assert.equal(response.status, 200)
+    const challenge = await response.json()
+    const png = Buffer.from(challenge.image.split(',')[1], 'base64')
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+    assert.equal(png.readUInt32BE(16), type === 'image' ? 200 : 280)
+    assert.equal(png.readUInt32BE(20), type === 'image' ? 64 : 128)
+    assert.equal(challenge.answer, undefined)
+    if (type === 'slider') {
+      const piece = Buffer.from(challenge.piece.split(',')[1], 'base64')
+      assert.equal(piece.readUInt32BE(16), 44)
+      assert.equal(piece.readUInt32BE(20), 44)
+    }
+    const body = { password: '1', captchaId: challenge.id, captchaAnswer: answer }
+    assert.equal((await f.post('/login', body)).status, 200)
+    assert.equal((await f.post('/login', body)).status, 401)
+  })
+}
+
+test('CAPTCHA renderer failure is fail-closed', async t => {
+  const f = await fixture(t, { mfaOptions: { captchaFactory: async () => { throw new Error('renderer unavailable') } } }, { CAPTCHA_TYPE: 'image' })
+  assert.equal((await f.post('/login-captcha', {})).status, 503)
+  assert.equal((await f.post('/login', { password: '1' })).status, 401)
+  assert.equal(await f.status(''), 401)
 })

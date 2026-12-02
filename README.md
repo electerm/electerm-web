@@ -252,3 +252,12 @@ Rate limits use the connection's peer address, which may be a shared reverse
 proxy. If a factor is lost, an administrator with server access must update the
 configuration and restart. Email cannot be sent without a working TLS-enabled
 SMTP server. No external CAPTCHA services are used.
+
+Implementation uses [OTPAuth](https://github.com/hectorm/otpauth) (MIT)
+for TOTP, [captcha-canvas](https://github.com/Shashank3736/captcha-canvas)
+(Apache-2.0) for character images, and [node-puzzle](https://github.com/caijf/node-puzzle)
+(MIT) for slider puzzle rendering. The CAPTCHA rendering libraries use optional
+native canvas dependencies: install optional dependencies on a supported
+platform, with the skia-canvas install script enabled and system fonts
+available. If a renderer is unavailable, CAPTCHA requests fail closed (503);
+password-only and TOTP/email modes do not load the native renderers.

@@ -242,3 +242,10 @@ Docker 环境变量）启用下列功能，默认均关闭，不依赖第三方�
 面向单实例部署，重启会清除记录。限流按连接来源地址执行，反向代理可能
 共享同一限流桶。丢失验证方式时，拥有服务器权限的管理员需调整配置并重启。
 请妥善保管 SMTP 凭据和 TOTP 密钥，不要提交到代码仓库。
+
+TOTP 使用 [OTPAuth](https://github.com/hectorm/otpauth)（MIT），字符图片使用
+[captcha-canvas](https://github.com/Shashank3736/captcha-canvas)（Apache-2.0），
+滑块拼图使用 [node-puzzle](https://github.com/caijf/node-puzzle)（MIT）。
+验证码图像库依赖可选的原生 Canvas 模块，需在支持的平台安装可选依赖，
+允许 skia-canvas 安装脚本运行，并具备系统字体。渲染组件不可用时，验证码请求
+返回 503，不会绕过验证；仅密码、TOTP 和邮箱模式不加载原生渲染库。

@@ -1,5 +1,6 @@
-import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import nodemailer from 'nodemailer'
+import { Secret, TOTP } from 'otpauth'
 import { makeCaptcha } from './login-captcha.js'
 
 const minute = 60_000
@@ -10,29 +11,14 @@ function flag (value) {
   if (value === '1' || value === 'true') return true
   throw new Error('MFA flags must be 0, 1, false or true')
 }
-export function decodeBase32 (value = '') {
+function createTotp (value = '') {
   const clean = value.toUpperCase().replace(/=+$/, '')
   if (!/^[A-Z2-7]+$/.test(clean)) throw new Error('TOTP_SECRET must be Base32')
-  let bits = 0
-  let buffer = 0
-  const bytes = []
-  for (const c of clean) {
-    buffer = (buffer << 5) | 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c)
-    bits += 5
-    if (bits >= 8) {
-      bits -= 8
-      bytes.push((buffer >> bits) & 255)
-      buffer &= (1 << bits) - 1
-    }
+  const secret = Secret.fromBase32(clean)
+  if (secret.buffer.byteLength < 20 || secret.base32 !== clean) {
+    throw new Error('TOTP_SECRET must encode at least 20 random bytes in canonical Base32')
   }
-  if (buffer !== 0 || bits >= 5 || bytes.length < 20) throw new Error('TOTP_SECRET must encode at least 20 random bytes in Base32')
-  return Buffer.from(bytes)
-}
-export function totpCode (key, step) {
-  const counter = Buffer.alloc(8)
-  counter.writeBigUInt64BE(BigInt(step))
-  const mac = createHmac('sha1', key).update(counter).digest()
-  return String((mac.readUInt32BE(mac[mac.length - 1] & 15) & 0x7fffffff) % 1000000).padStart(6, '0')
+  return new TOTP({ secret, algorithm: 'SHA1', digits: 6, period: 30 })
 }
 function equal (a, b) {
   return typeof b === 'string' && a.length === b.length &&
@@ -51,7 +37,7 @@ export function createLoginMfa (env, { captchaFactory = makeCaptcha, sendEmail }
   const totp = flag(env.ENABLE_TOTP)
   const active = type !== 'none' || email || totp
   if (active && !env.ENABLE_AUTH) throw new Error('MFA requires ENABLE_AUTH')
-  const secret = totp ? decodeBase32(env.TOTP_SECRET) : null
+  const authenticator = totp ? createTotp(env.TOTP_SECRET) : null
   let mail = sendEmail
   if (email) {
     if (!env.SMTP_HOST || !env.AUTH_EMAIL || !env.SMTP_FROM) throw new Error('Email MFA requires SMTP_HOST, AUTH_EMAIL and SMTP_FROM')
@@ -88,21 +74,29 @@ export function createLoginMfa (env, { captchaFactory = makeCaptcha, sendEmail }
   let lastTotpStep = -1
   let verificationWindow = 0
   let verificationFailures = 0
-  function challenge (req, res) {
+  let rendering = 0
+  async function challenge (req, res) {
     const now = Date.now()
     if (type === 'none') return res.json({ type })
     clean(captchas, now)
     clean(requests, now)
     const ip = req.socket.remoteAddress
     const recent = requests.get(ip)
-    if (recent?.count >= 15 || (!recent && requests.size >= maxEntries) || captchas.size >= maxEntries) {
+    if (recent?.count >= 15 || (!recent && requests.size >= maxEntries) || captchas.size + rendering >= maxEntries || rendering >= 4) {
       return res.set('Retry-After', '60').sendStatus(429)
     }
     requests.set(ip, { count: (recent?.count || 0) + 1, expires: recent?.expires || now + minute })
     const id = token()
-    const { answer, publicData } = captchaFactory(type)
-    captchas.set(id, { answer, ip, origin: req.headers.origin, expires: now + 2 * minute })
-    res.json({ ...publicData, id })
+    rendering++
+    try {
+      const { answer, publicData } = await captchaFactory(type)
+      captchas.set(id, { answer, ip, origin: req.headers.origin, expires: Date.now() + 2 * minute })
+      res.json({ ...publicData, id })
+    } catch {
+      res.sendStatus(503)
+    } finally {
+      rendering--
+    }
   }
   function verifyCaptcha (req, now) {
     if (type === 'none') return true
@@ -153,10 +147,12 @@ export function createLoginMfa (env, { captchaFactory = makeCaptcha, sendEmail }
     if (++entry.attempts >= 5) pending.delete(id)
     if (email && !equal(entry.code, req.body?.emailCode)) return false
     if (totp) {
-      const current = Math.floor(now / 30000)
-      const step = [current, current - 1, current + 1].find(step =>
-        step > lastTotpStep && equal(totpCode(secret, step), req.body?.totpCode))
-      if (step === undefined) return false
+      const code = req.body?.totpCode
+      if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return false
+      const delta = authenticator.validate({ token: code, timestamp: now, window: 1 })
+      if (delta === null) return false
+      const step = Math.floor(now / 30000) + delta
+      if (step <= lastTotpStep) return false
       lastTotpStep = step
     }
     verificationFailures--
