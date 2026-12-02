@@ -7,6 +7,8 @@ import expressWs from 'express-ws'
 import WebSocket from 'ws'
 import pug from 'pug'
 import { createBrowserAuth } from '../../src/app/lib/browser-auth.js'
+import { makeCaptcha } from '../../src/app/lib/login-captcha.js'
+import { decodeBase32, totpCode } from '../../src/app/lib/login-mfa.js'
 
 const env = { ENABLE_AUTH: '1', HOST: '127.0.0.1', PORT: '5577', SERVER_PASS: '1', PUBLIC_ORIGIN: 'https://terminal.example' }
 
@@ -20,6 +22,7 @@ async function fixture (t, options, overrides) {
   getWss().prependListener('connection', auth.trackSocket)
   app.use(express.json())
   app.post('/app/login', auth.login)
+  app.post('/app/login-captcha', auth.captcha)
   app.post('/app/logout', auth.logout)
   app.get('/app/private', auth.requireSession, (req, res) => res.json(req.auth))
   app.ws('/app/socket', ws => ws.on('message', data => ws.send(data)))
@@ -159,4 +162,134 @@ test('page bootstrap preserves text without emitting literal HTML delimiters', (
   const line = html.match(/window\.et = (\{[^\n]*?\})/)[1]
   assert.equal(JSON.parse(line).label, '<label>')
   assert.ok(!line.includes('<'))
+})
+
+const totpSecret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'
+const totpEnv = { ENABLE_TOTP: '1', TOTP_SECRET: totpSecret }
+const emailEnv = { ENABLE_EMAIL_2FA: '1', SMTP_HOST: 'mail.example', SMTP_FROM: 'login@example.com', AUTH_EMAIL: 'admin@example.com' }
+const currentTotp = () => totpCode(decodeBase32(totpSecret), Math.floor(Date.now() / 30000))
+
+test('TOTP matches RFC 6238 SHA-1 test vector (six digits)', () => {
+  assert.equal(totpCode(decodeBase32(totpSecret), 1), '287082')
+  assert.throws(() => decodeBase32('ABC'))
+  assert.throws(() => createBrowserAuth({ ...env, ...totpEnv, ENABLE_AUTH: '' }), /ENABLE_AUTH/)
+  assert.throws(() => createBrowserAuth({ ...env, ENABLE_EMAIL_2FA: 'true' }), /SMTP_HOST/)
+  assert.throws(() => createBrowserAuth({ ...env, CAPTCHA_TYPE: 'unknown' }), /CAPTCHA_TYPE/)
+})
+
+for (const type of ['image', 'slider']) {
+  test(type + ' CAPTCHA provides raster images without an answer field', () => {
+    const { answer, publicData } = makeCaptcha(type)
+    assert.match(publicData.image, /^data:image\/png;base64,/)
+    assert.equal(publicData.answer, undefined)
+    if (type === 'slider') {
+      assert.ok(answer >= 70)
+      assert.match(publicData.piece, /^data:image\/png;base64,/)
+    } else {
+      assert.equal(answer.length, 5)
+    }
+  })
+
+  test(type + ' CAPTCHA is mandatory, origin checked, single-use and server validated', async t => {
+    const answer = type === 'image' ? 'ABCDE' : 123
+    const f = await fixture(t, { mfaOptions: { captchaFactory: () => ({ answer, publicData: { type } }) } }, { CAPTCHA_TYPE: type })
+    assert.equal((await f.post('/login-captcha', {}, { origin: 'https://wrong.example' })).status, 403)
+    assert.equal((await f.post('/login', { password: '1' })).status, 401)
+    const c = await f.post('/login-captcha', {})
+    assert.equal(c.headers.get('cache-control'), 'no-store')
+    const { id } = await c.json()
+    assert.equal((await f.post('/login', { password: '1', captchaId: id, captchaAnswer: type === 'image' ? 'WRONG' : 50 })).status, 401)
+    assert.equal((await f.post('/login', { password: '1', captchaId: id, captchaAnswer: answer })).status, 401)
+    const fresh = await (await f.post('/login-captcha', {})).json()
+    const body = { password: '1', captchaId: fresh.id, captchaAnswer: answer }
+    const success = await f.post('/login', body)
+    assert.equal(success.status, 200)
+    assert.equal(await f.status(success.headers.get('set-cookie').split(';')[0]), 200)
+    assert.equal((await f.post('/login', body)).status, 401)
+  })
+}
+
+test('both factors are required and pending challenge cannot authenticate HTTP or WebSocket', async t => {
+  let emailCode
+  const f = await fixture(t, { mfaOptions: { sendEmail: async code => { emailCode = code } } }, { ...totpEnv, ...emailEnv })
+  assert.equal((await f.post('/login', { password: 'bad' })).status, 401)
+  assert.equal(emailCode, undefined)
+  const start = await f.post('/login', { password: '1' })
+  assert.equal(start.status, 202)
+  assert.equal(start.headers.get('set-cookie'), null)
+  const pending = await start.json()
+  assert.equal(pending.email, true)
+  assert.equal(pending.totp, true)
+  const { challengeId } = pending
+  assert.equal(await f.status('electerm_session=' + challengeId), 401)
+  await assert.rejects(f.socket('electerm_session=' + challengeId), /401/)
+  assert.equal((await f.post('/login', { challengeId, emailCode })).status, 401)
+  assert.equal((await f.post('/login', { challengeId, totpCode: currentTotp() })).status, 401)
+  const credentials = { challengeId, emailCode, totpCode: currentTotp() }
+  const done = await f.post('/login', credentials)
+  assert.equal(done.status, 200)
+  const cookie = done.headers.get('set-cookie').split(';')[0]
+  assert.equal(await f.status(cookie), 200)
+  const ws = await f.socket(cookie)
+  ws.close()
+  assert.equal((await f.post('/login', credentials)).status, 401)
+})
+
+test('TOTP-only mode rejects reuse across different pending challenges', async t => {
+  const f = await fixture(t, undefined, totpEnv)
+  const a = await (await f.post('/login', { password: '1' })).json()
+  const b = await (await f.post('/login', { password: '1' })).json()
+  const code = currentTotp()
+  assert.equal((await f.post('/login', { challengeId: a.challengeId, totpCode: code })).status, 200)
+  assert.equal((await f.post('/login', { challengeId: b.challengeId, totpCode: code })).status, 401)
+})
+
+test('email-only mode fails closed on SMTP errors and throttles resend', async t => {
+  const f = await fixture(t, { mfaOptions: { sendEmail: async () => { throw new Error('SMTP offline') } } }, emailEnv)
+  const failed = await f.post('/login', { password: '1' })
+  assert.equal(failed.status, 503)
+  assert.equal(failed.headers.get('set-cookie'), null)
+  assert.equal((await f.post('/login', { password: '1' })).status, 429)
+  assert.equal(await f.status(''), 401)
+})
+
+test('email-only mode accepts the issued code exactly once', async t => {
+  let emailCode
+  const f = await fixture(t, { mfaOptions: { sendEmail: async code => { emailCode = code } } }, emailEnv)
+  const start = await f.post('/login', { password: '1' })
+  const { challengeId } = await start.json()
+  assert.equal(start.status, 202)
+  assert.match(emailCode, /^\d{6}$/)
+  const wrong = emailCode === '000000' ? '000001' : '000000'
+  assert.equal((await f.post('/login', { challengeId, emailCode: wrong })).status, 401)
+  assert.equal((await f.post('/login', { challengeId, emailCode })).status, 200)
+  assert.equal((await f.post('/login', { challengeId, emailCode })).status, 401)
+})
+
+test('CAPTCHA and TOTP must both pass, even across different origins', async t => {
+  const f = await fixture(t, { mfaOptions: { captchaFactory: () => ({ answer: 'ABCDE', publicData: { type: 'image' } }) } }, { ...totpEnv, CAPTCHA_TYPE: 'image' })
+  assert.equal((await f.post('/login', { password: '1', totpCode: currentTotp() })).status, 401)
+  const captcha = await (await f.post('/login-captcha', {})).json()
+  const start = await f.post('/login', { password: '1', captchaId: captcha.id, captchaAnswer: 'abcde' })
+  assert.equal(start.status, 202)
+  assert.equal(start.headers.get('set-cookie'), null)
+  const { challengeId } = await start.json()
+  assert.equal((await f.post('/login', { challengeId, totpCode: currentTotp() }, { origin: 'https://other.example' })).status, 403)
+  assert.equal((await f.post('/login', { challengeId, totpCode: currentTotp() })).status, 200)
+})
+
+test('expired CAPTCHA and second-factor challenges are rejected', async t => {
+  const f = await fixture(t, { mfaOptions: { captchaFactory: () => ({ answer: 'ABCDE', publicData: { type: 'image' } }) } }, { ...totpEnv, CAPTCHA_TYPE: 'image' })
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const expired = await (await f.post('/login-captcha', {})).json()
+  now += 120001
+  assert.equal((await f.post('/login', { password: '1', captchaId: expired.id, captchaAnswer: 'ABCDE' })).status, 401)
+  const fresh = await (await f.post('/login-captcha', {})).json()
+  const start = await f.post('/login', { password: '1', captchaId: fresh.id, captchaAnswer: 'ABCDE' })
+  assert.equal(start.status, 202)
+  const { challengeId } = await start.json()
+  now += 300001
+  assert.equal((await f.post('/login', { challengeId, totpCode: currentTotp() })).status, 401)
+  assert.equal(await f.status('electerm_session=' + challengeId), 401)
 })

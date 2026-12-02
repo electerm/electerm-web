@@ -14,6 +14,7 @@ import { iconRoutes } from './icon.js'
 export function httpRoutes (app, auth) {
   app.get('/', index)
   app.post('/api/login', auth.login)
+  app.post('/api/login-captcha', auth.captcha)
   app.post('/api/logout', auth.logout)
   app.get('/api/get-constants', auth.requireSession, getConstants)
   fileTransferRoutes(app, auth.requireSession)

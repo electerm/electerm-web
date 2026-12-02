@@ -81,6 +81,13 @@ const loginThemes = {
 export default auto(function Login ({ store }) {
   const [pass, setPass] = useState('')
   const [error, setError] = useState('')
+  const [captcha, setCaptcha] = useState(null)
+  const [captchaAnswer, setCaptchaAnswer] = useState('')
+  const [captchaLoading, setCaptchaLoading] = useState(false)
+  const [pending, setPending] = useState(null)
+  const [emailCode, setEmailCode] = useState('')
+  const [totpCode, setTotpCode] = useState('')
+  const captchaEnabled = window.et.captchaType && window.et.captchaType !== 'none'
   const [lang, setLang] = useState(loginLang)
   const [mode, setMode] = useState(readLoginTheme)
   const submitting = useRef(false)
@@ -112,16 +119,65 @@ export default auto(function Login ({ store }) {
     setError('')
   }
 
+  const refreshCaptcha = async () => {
+    if (!captchaEnabled) return
+    setCaptchaLoading(true)
+    setCaptcha(null)
+    setCaptchaAnswer('')
+    try {
+      const response = await window.fetch(window.et.url('/api/login-captcha'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}'
+      })
+      if (!response.ok) throw new Error('CAPTCHA')
+      const data = await response.json()
+      setCaptcha(data)
+      setCaptchaAnswer(data.type === 'slider' ? 0 : '')
+    } catch {
+      setError('captchaUnavailable')
+    } finally {
+      setCaptchaLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (store.authChecked && !store.logined && window.et.authEnabled && captchaEnabled) refreshCaptcha()
+  }, [store.authChecked, store.logined])
+
+  const restart = () => {
+    setPending(null)
+    setPass('')
+    setEmailCode('')
+    setTotpCode('')
+    setError('')
+    refreshCaptcha()
+  }
+
   const handleSubmit = async () => {
-    if (!pass) {
+    if (!pending && !pass) {
       return setError('passwordRequired')
     } else if (submitting.current) {
       return
     }
+    if (!pending && captchaEnabled && (!captcha || captchaAnswer === '' || captchaLoading)) {
+      return setError('captchaRequired')
+    }
     submitting.current = true
     setError('')
     try {
-      setError(await store.login(pass))
+      const result = await store.login(pending
+        ? { challengeId: pending.challengeId, emailCode, totpCode }
+        : { password: pass, captchaId: captcha?.id, captchaAnswer })
+      if (result && typeof result === 'object') {
+        setPending(result)
+        setPass('')
+        setCaptcha(null)
+        setCaptchaAnswer('')
+      } else if (result) {
+        setError(result === 'incorrectPassword' && (pending || captchaEnabled) ? 'incorrectVerification' : result)
+        if (!pending) refreshCaptcha()
+      }
     } finally {
       submitting.current = false
     }
@@ -149,23 +205,60 @@ export default auto(function Login ({ store }) {
       <>
         <h2 className='login-form-title'>electerm-web</h2>
         <div className='pd2x aligncenter'>
-          <Space.Compact block>
-            <Input.Password
-              value={pass}
-              aria-describedby={error ? 'login-error' : undefined}
-              aria-invalid={error === 'passwordRequired' || error === 'incorrectPassword'}
-              readOnly={logining || fetchingUser}
-              onChange={handlePassChange}
-              placeholder={t.password}
-              onPressEnter={handleSubmit}
-            />
-            <Button
-              aria-label={t.signIn}
-              icon={<ArrowRightOutlined />}
-              disabled={logining || fetchingUser}
-              onClick={handleSubmit}
-            />
-          </Space.Compact>
+          {pending
+            ? (
+              <div className='login-verification'>
+                {pending.email && (
+                  <Input aria-label={t.emailCode} placeholder={t.emailCode} value={emailCode} inputMode='numeric' autoComplete='one-time-code' maxLength={6} onChange={e => setEmailCode(e.target.value)} onPressEnter={handleSubmit} />
+                )}
+                {pending.totp && (
+                  <Input aria-label={t.totpCode} placeholder={t.totpCode} value={totpCode} inputMode='numeric' autoComplete='one-time-code' maxLength={6} onChange={e => setTotpCode(e.target.value)} onPressEnter={handleSubmit} />
+                )}
+                <Button type='primary' block disabled={logining || fetchingUser || (pending.email && !/^\d{6}$/.test(emailCode)) || (pending.totp && !/^\d{6}$/.test(totpCode))} onClick={handleSubmit}>{t.signIn}</Button>
+                <Button type='link' disabled={logining} onClick={restart}>{t.backToLogin}</Button>
+              </div>
+              )
+            : (
+              <>
+                <Space.Compact block>
+                  <Input.Password
+                    value={pass}
+                    aria-describedby={error ? 'login-error' : undefined}
+                    aria-invalid={error === 'passwordRequired' || error === 'incorrectPassword'}
+                    readOnly={logining || fetchingUser}
+                    onChange={handlePassChange}
+                    placeholder={t.password}
+                    onPressEnter={handleSubmit}
+                  />
+                  <Button
+                    aria-label={t.signIn}
+                    icon={<ArrowRightOutlined />}
+                    disabled={logining || fetchingUser || (captchaEnabled && (!captcha || captchaLoading))}
+                    onClick={handleSubmit}
+                  />
+                </Space.Compact>
+                {captchaEnabled && (
+                  <div className='login-verification'>
+                    {captcha?.type === 'image' && (
+                      <>
+                        <img className='login-captcha-image' src={captcha.image} alt={t.captchaLabel} />
+                        <Input aria-label={t.captchaLabel} placeholder={t.captchaLabel} value={captchaAnswer} autoComplete='off' maxLength={5} onChange={e => setCaptchaAnswer(e.target.value)} onPressEnter={handleSubmit} />
+                      </>
+                    )}
+                    {captcha?.type === 'slider' && (
+                      <>
+                        <div className='login-captcha-puzzle' style={{ aspectRatio: captcha.width / captcha.height }}>
+                          <img src={captcha.image} alt={t.sliderLabel} />
+                          <img className='login-captcha-piece' src={captcha.piece} alt='' style={{ left: (100 * Number(captchaAnswer) / captcha.width) + '%', top: (100 * captcha.top / captcha.height) + '%', width: (100 * captcha.pieceWidth / captcha.width) + '%' }} />
+                        </div>
+                        <input type='range' aria-label={t.sliderLabel} min={0} max={captcha.width - captcha.pieceWidth} value={captchaAnswer} onChange={e => setCaptchaAnswer(Number(e.target.value))} />
+                      </>
+                    )}
+                    <Button block disabled={captchaLoading || logining} onClick={refreshCaptcha}>{t.refreshCaptcha}</Button>
+                  </div>
+                )}
+              </>
+              )}
           {error && (
             <div id='login-error' role='alert'>
               <Typography.Text type='danger'>{t[error]}</Typography.Text>

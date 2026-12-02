@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { isIPv4 } from 'node:net'
+import { createLoginMfa } from './login-mfa.js'
 
 const minute = 60_000
 const cookieName = 'electerm_session'
@@ -13,7 +14,7 @@ function digest (value) {
   return createHash('sha256').update(value).digest()
 }
 
-export function createBrowserAuth (env, basePath, { idleMs = 30 * minute, lifetimeMs = 12 * 60 * minute } = {}) {
+export function createBrowserAuth (env, basePath, { idleMs = 30 * minute, lifetimeMs = 12 * 60 * minute, mfaOptions } = {}) {
   const host = env.HOST
   const enabled = !!env.ENABLE_AUTH
   if (enabled && !env.SERVER_PASS?.trim()) {
@@ -30,6 +31,7 @@ export function createBrowserAuth (env, basePath, { idleMs = 30 * minute, lifeti
     console.warn('PUBLIC_ORIGIN is unset. Checking browser origins against the request Host.')
   }
 
+  const mfa = createLoginMfa(env, mfaOptions)
   const password = enabled ? digest(env.SERVER_PASS) : null
   function cookieOptions (req) {
     return { httpOnly: true, sameSite: 'strict', secure: req.headers.origin.startsWith('https://'), path: basePath || '/' }
@@ -89,7 +91,13 @@ export function createBrowserAuth (env, basePath, { idleMs = 30 * minute, lifeti
       authority === url.hostname + ':' + env.PORT
   }
 
-  function login (req, res) {
+  function captcha (req, res) {
+    res.set('Cache-Control', 'no-store')
+    if (!validOrigin(req)) return res.sendStatus(403)
+    return mfa.challenge(req, res)
+  }
+
+  async function login (req, res) {
     res.set('Cache-Control', 'no-store')
     if (!validOrigin(req)) return res.sendStatus(403)
     if (!enabled) return res.json({ ok: true })
@@ -105,14 +113,19 @@ export function createBrowserAuth (env, basePath, { idleMs = 30 * minute, lifeti
       const seconds = Math.ceil(((attempt?.retry || now + minute) - now) / 1000)
       return res.set('Retry-After', String(seconds)).sendStatus(429)
     }
+    const completing = req.body?.challengeId !== undefined
     const supplied = req.body?.password
-    if (typeof supplied !== 'string' || !timingSafeEqual(password, digest(supplied))) {
+    const valid = completing
+      ? (mfa.email || mfa.totp) && mfa.verify(req, now)
+      : mfa.verifyCaptcha(req, now) && typeof supplied === 'string' && timingSafeEqual(password, digest(supplied))
+    if (!valid) {
       const count = (attempt?.count || 0) + 1
       const delay = count < 5 ? 0 : Math.min(60, 2 ** Math.min(6, count - 5)) * 1000
       failures.set(ip, { count, retry: now + delay, until: now + 15 * minute })
       console.warn('Login failed from', ip)
       return res.sendStatus(401)
     }
+    if (!completing && (mfa.email || mfa.totp)) return mfa.start(req, res, now)
     failures.delete(ip)
 
     revoke(sessionId(req))
@@ -157,5 +170,5 @@ export function createBrowserAuth (env, basePath, { idleMs = 30 * minute, lifeti
     ws.on('message', () => { session.lastUsed = Date.now() })
   }
 
-  return { login, logout, requireSession, verifyClient, trackSocket }
+  return { login, captcha, logout, requireSession, verifyClient, trackSocket }
 }

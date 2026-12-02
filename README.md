@@ -218,3 +218,37 @@ Leave `ENABLE_AUTH` unset or empty for open access. Anyone who can reach the app
 ## License
 
 MIT
+
+### Optional self-hosted login verification
+
+With `ENABLE_AUTH` and `SERVER_PASS` configured, set any of the following
+environment variables (including in Docker). All additional checks default to
+off; no third-party CAPTCHA service or API key is required.
+
+| Variable | Value / purpose |
+| --- | --- |
+| `CAPTCHA_TYPE` | `none` (default), `image` (characters), or `slider` (puzzle) |
+| `ENABLE_EMAIL_2FA` | `1` to require an emailed code |
+| `SMTP_HOST`, `SMTP_PORT` | SMTP server, port (default 587, STARTTLS required; 465 uses TLS) |
+| `SMTP_USER`, `SMTP_PASS` | SMTP credentials, if required |
+| `SMTP_FROM`, `AUTH_EMAIL` | Sender and fixed administrator recipient |
+| `ENABLE_TOTP` | `1` to require an authenticator code |
+| `TOTP_SECRET` | Random Base32 secret encoding at least 20 bytes |
+
+Generate a TOTP secret with `python3 -c 'import base64,secrets; print(base64.b32encode(secrets.token_bytes(20)).decode())'`.
+Keep it private and add it manually to a compatible authenticator as a
+time-based account (SHA-1, six digits, 30 seconds). Store the secret and SMTP
+credentials securely; do not commit them to source control. Both email and TOTP
+are required if both are enabled. The existing session is issued only after
+every required check passes. CAPTCHA is valid for two minutes and single-use;
+second-factor challenges expire after five minutes with at most five attempts.
+Email issuance is limited to once per minute per instance.
+
+Use HTTPS and configure `PUBLIC_ORIGIN` for Internet-facing deployments.
+CAPTCHAs are only a deterrent to automation, not a second authentication
+factor. Challenges and replay tracking are in memory, intended for a single
+server instance; restarts invalidate challenges and reset replay tracking.
+Rate limits use the connection's peer address, which may be a shared reverse
+proxy. If a factor is lost, an administrator with server access must update the
+configuration and restart. Email cannot be sent without a working TLS-enabled
+SMTP server. No external CAPTCHA services are used.

@@ -65,6 +65,7 @@ const base = {
   iconServePath: bp('/api/icon/'),
   iconDir: getIconDir(),
   sessionLogPath: logDir,
+  captchaType: process.env.CAPTCHA_TYPE || 'none',
   authEnabled: !!process.env.ENABLE_AUTH
 }
 let needMigrate
@@ -181,7 +182,7 @@ async function createServer () {
     console.log(`server started at ${h || `http://${devHost}:${devPort}`}`)
   })
   app.use(
-    ['/api/login', '/api/logout'],
+    ['/api/login', '/api/login-captcha', '/api/logout'],
     proxy(tar, {
       preserveHostHdr: true,
       proxyReqPathResolver: function (req) {
