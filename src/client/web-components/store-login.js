@@ -31,15 +31,17 @@ export default Store => {
       return false
     }
   }
-  Store.prototype.login = async function (password) {
+  Store.prototype.login = async function (credentials) {
     const { store } = window
     store.logining = true
     try {
       const res = await window.fetch(window.et.url('/api/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password })
+        body: JSON.stringify(typeof credentials === 'string' ? { password: credentials } : credentials)
       })
+      if (res.status === 202) return await res.json()
+      if (res.status === 503) return 'emailUnavailable'
       if (res.status === 401) return 'incorrectPassword'
       if (res.status === 429) return 'tooManyAttempts'
       if (!res.ok || !await store.getConstants()) return 'loginFailed'

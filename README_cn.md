@@ -215,3 +215,37 @@ DISABLE_LOCAL_TERMINAL=1
 ## 许可证
 
 MIT
+
+### 可选的自托管登录验证
+
+配置原有的 `ENABLE_AUTH` 和 `SERVER_PASS` 后，可通过环境变量（包括
+Docker 环境变量）启用下列功能，默认均关闭，不依赖第三方验证码服务。
+
+| 环境变量 | 用途 |
+| --- | --- |
+| `CAPTCHA_TYPE` | `none`（默认）、`image`（字符验证码）、`slider`（滑块拼图） |
+| `ENABLE_EMAIL_2FA` | `1` 启用邮箱验证码 |
+| `SMTP_HOST`、`SMTP_PORT` | SMTP 服务器及端口（默认 587，强制 STARTTLS；465 使用 TLS） |
+| `SMTP_USER`、`SMTP_PASS` | SMTP 认证信息（如有需要） |
+| `SMTP_FROM`、`AUTH_EMAIL` | 发件人和固定的管理员收件邮箱 |
+| `ENABLE_TOTP` | `1` 启用身份验证器 |
+| `TOTP_SECRET` | 至少 20 字节随机数据的 Base32 密钥 |
+
+通过 `python3 -c 'import base64,secrets; print(base64.b32encode(secrets.token_bytes(20)).decode())'`
+生成 TOTP 密钥，保密并手动添加到兼容的身份验证器（SHA-1、6 位、30 秒）。
+邮箱和 TOTP 同时启用时必须全部通过。所有已启用的验证通过后才创建正式会话。
+人机验证码两分钟有效且只能使用一次；二次验证五分钟有效，最多尝试五次。
+每实例每分钟最多发一封验证码邮件。
+
+公网部署请使用 HTTPS 并配置 `PUBLIC_ORIGIN`。字符和滑块验证码仅用于增加
+自动化攻击难度，不属于二次身份认证。验证挑战和重放记录保存在内存中，
+面向单实例部署，重启会清除记录。限流按连接来源地址执行，反向代理可能
+共享同一限流桶。丢失验证方式时，拥有服务器权限的管理员需调整配置并重启。
+请妥善保管 SMTP 凭据和 TOTP 密钥，不要提交到代码仓库。
+
+TOTP 使用 [OTPAuth](https://github.com/hectorm/otpauth)（MIT），字符图片使用
+[captcha-canvas](https://github.com/Shashank3736/captcha-canvas)（Apache-2.0），
+滑块拼图使用 [node-puzzle](https://github.com/caijf/node-puzzle)（MIT）。
+验证码图像库依赖可选的原生 Canvas 模块，需在支持的平台安装可选依赖，
+允许 skia-canvas 安装脚本运行，并具备系统字体。渲染组件不可用时，验证码请求
+返回 503，不会绕过验证；仅密码、TOTP 和邮箱模式不加载原生渲染库。

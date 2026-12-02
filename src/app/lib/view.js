@@ -102,6 +102,7 @@ export async function index (req, res) {
     defaultAIPreset,
     fsFunctions,
     isWebApp: true,
+    captchaType: process.env.CAPTCHA_TYPE || 'none',
     authEnabled: !!process.env.ENABLE_AUTH,
     disableUpgradeCheck: true,
     extIconPath: cdn + extIconPath,
