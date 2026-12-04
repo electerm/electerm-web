@@ -78,6 +78,8 @@ export function wsRoutes (app, auth) {
   })
   app.ws('/terminals/:pid', function (ws, req) {
     const term = terminals(req.params.pid)
+    if (!term) return ws.close(1008, 'Session unavailable')
+    clearTimeout(term.attachTimer)
     const { pid } = term
     log.debug('ws: connected to terminal ->', pid)
 

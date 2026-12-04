@@ -68,7 +68,7 @@ const globs = {
   listSerialPorts,
   checkDbUpgrade,
   doUpgrade,
-  loadSshConfig,
+  loadSshConfig: () => loadSshConfig(),
   listItermThemes,
   init,
   initCommandLine: () => Promise.resolve(0),

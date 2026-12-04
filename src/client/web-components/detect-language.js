@@ -34,8 +34,7 @@ function buildMatchers (langs) {
   return res
 }
 
-// `zh-Hant-TW` -> ['zh_tw', 'zh_hant', 'zh'], see matchLocale below for how the
-// locale patterns consume them
+// Honor an explicit script before the region, e.g. traditional Chinese in CN.
 function candidates (tag) {
   const parts = tag.split(/[-_]/).filter(Boolean)
   const lang = parts[0]
@@ -54,9 +53,6 @@ function candidates (tag) {
   if (lang === 'zh' && !region && !script) {
     res.push('zh_cn')
   }
-  if (region) {
-    res.push(`${lang}_${region}`)
-  }
   // script subtags are what Firefox sends where Chrome sends a region
   // (zh-Hant-TW vs zh-TW); the locale pack has no zh_hant id, map it by hand
   if (script === 'hans') {
@@ -66,6 +62,9 @@ function candidates (tag) {
   }
   if (script) {
     res.push(`${lang}_${script}`)
+  }
+  if (region) {
+    res.push(`${lang}_${region}`)
   }
   res.push(lang)
   return [...new Set(res)]
@@ -99,6 +98,9 @@ export function detectLanguage (preferences, langs) {
         return id
       }
     }
+    const language = tag.split(/[-_]/, 1)[0]
+    const fallback = matchers.find(([id]) => id.split('_', 1)[0] === language)
+    if (fallback) return fallback[0]
   }
   return defaultLanguage
 }

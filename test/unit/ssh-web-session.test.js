@@ -44,9 +44,13 @@ test('the web client can manage a live SSH tunnel and receives final output befo
   t.mock.method(os, 'homedir', () => home)
   t.after(() => rm(home, { recursive: true, force: true }))
 
-  let shell
+  const shells = []
+  let connections = 0
+  let disconnected
   const key = ssh2.utils.generateKeyPairSync('ed25519')
   const ssh = new ssh2.Server({ hostKeys: [key.private] }, client => {
+    connections++
+    disconnected = once(client, 'close')
     client.on('authentication', auth => {
       if (auth.method === 'password' && auth.password === 'fixture') auth.accept()
       else auth.reject(['password'])
@@ -54,7 +58,7 @@ test('the web client can manage a live SSH tunnel and receives final output befo
     client.on('session', accept => {
       const session = accept()
       session.on('pty', accept => accept())
-      session.on('shell', accept => { shell = accept() })
+      session.on('shell', accept => { shells.push(accept()) })
     })
     client.on('tcpip', accept => {
       const channel = accept()
@@ -78,18 +82,18 @@ test('the web client can manage a live SSH tunnel and receives final output befo
   const common = connect('/common/s')
   await once(common, 'open')
   let sequence = 0
-  function request (payload) {
+  function request (payload, control = common) {
     const id = String(++sequence)
     return new Promise((resolve, reject) => {
       function onMessage (raw) {
         const reply = JSON.parse(raw)
         if (reply.id !== id) return
-        common.off('message', onMessage)
+        control.off('message', onMessage)
         if (reply.error) reject(new Error(reply.error.message))
         else resolve(reply.data)
       }
-      common.on('message', onMessage)
-      common.send(JSON.stringify({ id, ...payload }))
+      control.on('message', onMessage)
+      control.send(JSON.stringify({ id, ...payload }))
     })
   }
   common.on('message', raw => {
@@ -103,16 +107,20 @@ test('the web client can manage a live SSH tunnel and receives final output befo
   assert.ok(defaults.kex.every(name => supported.kex.includes(name)))
   assert.ok(supported.serverHostKey.includes('ssh-ed25519'))
 
-  const { pid } = await request({
+  const encodings = await request({ action: 'supported-encodings', labels: ['utf8', 'gbk', 'unknown-encoding', null] })
+  assert.deepEqual(encodings, ['utf8', 'gbk'])
+
+  const sshPageOwner = 'original-page'
+  const { pid, shareToken } = await request({
     action: 'create-terminal',
+    sshPageOwner,
     body: { host, port: ssh.address().port, username: 'user', password: 'fixture', useSshAgent: false, termType: 'ssh' }
   })
   t.after(() => globalState.getSession(pid)?.kill())
   const manage = (command, args) => request({ action: 'manage-ssh-tunnel', pid, request: { command, ...args } })
   const port = await tryBind(0)
-  const [entry] = await manage('add', {
-    tunnel: { sshTunnel: 'forwardLocalToRemote', sshTunnelLocalPort: String(port), sshTunnelRemotePort: 80 }
-  })
+  const tunnel = { sshTunnel: 'forwardLocalToRemote', sshTunnelLocalPort: String(port), sshTunnelRemotePort: 80 }
+  const [entry] = await manage('add', { tunnel })
   assert.equal(entry.status, 'running')
   assert.equal(entry.temporary, true)
   assert.deepEqual(await manage('list'), [entry])
@@ -135,7 +143,35 @@ test('the web client can manage a live SSH tunnel and receives final output befo
   await once(terminal, 'open')
   await detached
   assert.deepEqual(await manage('list'), [])
+  const reconnected = connect('/common/s')
+  await once(reconnected, 'open')
+  const share = (owner, token) => request({
+    action: 'create-terminal',
+    sshPageOwner: owner,
+    body: { termType: 'ssh', shareFrom: { pid, token } }
+  }, reconnected)
+  assert.ok(shareToken)
+  await assert.rejects(share('other-page', shareToken), /unavailable/)
+  await assert.rejects(share(sshPageOwner, 'incorrect'), /unavailable/)
+  const sibling = await share(sshPageOwner, shareToken)
+  t.after(() => globalState.getSession(sibling.pid)?.kill())
+  assert.notEqual(sibling.shareToken, shareToken)
+  assert.equal(connections, 1)
+  const other = connect('/terminals/' + sibling.pid)
+  await once(other, 'open')
+  const update = once(reconnected, 'message')
+  await request({
+    action: 'manage-ssh-tunnel',
+    pid: sibling.pid,
+    sshPageOwner,
+    request: { command: 'add', tunnel }
+  }, reconnected)
+  const [raw] = await update
+  const event = JSON.parse(raw)
+  assert.equal(event.tabId, pid)
+  assert.equal(event.update.sshTunnelResults[0].status, 'running')
   const closed = once(terminal, 'close')
+  const [shell, siblingShell] = shells
   shell.write('last ')
   shell.write('line')
   shell.exit(0)
@@ -146,4 +182,10 @@ test('the web client can manage a live SSH tunnel and receives final output befo
   assert.deepEqual(JSON.parse(frames[exit]), { action: 'session-exit', known: true, code: 0, signal: null })
   assert.equal(Buffer.concat(frames.slice(0, exit).filter(Buffer.isBuffer)).toString(), 'last line')
   await assert.rejects(manage('list'), /SSH session disconnected/)
+  await assert.rejects(share(sshPageOwner, shareToken), /unavailable/)
+  const output = once(other, 'message')
+  siblingShell.write('still connected')
+  assert.equal((await output)[0].toString(), 'still connected')
+  other.close()
+  await disconnected
 })

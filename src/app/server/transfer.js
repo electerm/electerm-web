@@ -52,7 +52,7 @@ export class Transfer {
     this.timers = {}
 
     this.ws = ws
-    this.initTransfer(type)
+    this.initTransfer(type).catch(err => this.onError(err))
   }
 
   shouldUseSsh2ScpTransfer = () => {
@@ -81,12 +81,17 @@ export class Transfer {
             resolve(sftp)
           })
         })
+        if (this.onDestroy) {
+          separateSftp.end()
+          return
+        }
         this.sftp = separateSftp
         this.ownsSftp = true
         const isd = type === 'download'
         this.src = isd ? separateSftp : fs
         this.dst = isd ? fs : separateSftp
       } catch (e) {
+        if (this.onDestroy) return
         // Fallback to the shared SFTP channel (src/dst already set in constructor)
       }
     }
@@ -171,16 +176,22 @@ export class Transfer {
 
   // from https://github.com/mscdex/ssh2-streams/blob/master/lib/sftp.js
   fastXfer () {
-    const { src, srcPath } = this
-    src.open(srcPath, 'r', this.onSrcOpen)
+    this.openFile(this.src, this.srcPath, 'r', this.onSrcOpen)
+  }
+
+  openFile (endpoint, path, mode, callback) {
+    endpoint.open(path, mode, (err, handle) => {
+      if (this.onDestroy) {
+        if (!err) endpoint.close(handle, log.error)
+        return
+      }
+      callback(err, handle)
+    })
   }
 
   onSrcOpen = (err, sourceHandle) => {
     if (err) {
       return this.onError(err)
-    }
-    if (this.onDestroy) {
-      return
     }
     const { src } = this
     const th = this
@@ -191,6 +202,7 @@ export class Transfer {
   }
 
   tryStat = (err, attrs) => {
+    if (this.onDestroy) return
     const { src, dst, srcPath, dstPath } = this
     const th = this
     if (err) {
@@ -208,16 +220,12 @@ export class Transfer {
       return th.onError(err)
     }
     this.fsize = attrs.size
-    dst.open(dstPath, 'w', this.onDstOpen)
+    this.openFile(dst, dstPath, 'w', this.onDstOpen)
   }
 
   onDstOpen = (err, destHandle) => {
     if (err) {
       return this.onError(err)
-    }
-
-    if (this.onDestroy) {
-      return
     }
 
     let {
@@ -449,6 +457,7 @@ export class Transfer {
   }
 
   destroy = () => {
+    if (this.onDestroy) return
     this.onDestroy = true
     this.scpTransfer && this.scpTransfer.destroy && this.scpTransfer.destroy()
     setTimeout(this.kill, 200)

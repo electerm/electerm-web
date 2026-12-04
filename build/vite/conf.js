@@ -14,6 +14,8 @@ function buildInput () {
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  // Keep preloaded chunks and assets on the same deployment path as the entry.
+  base: './',
   plugins: [
     // commonjs(),
     react({ include: /\.(mdx|js|jsx|ts|tsx|mjs)$/ })

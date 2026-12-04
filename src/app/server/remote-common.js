@@ -28,7 +28,7 @@ export function terminals (id, inst) {
 
 export function transfer (id, sftpId, inst) {
   const ss = sftp(sftpId)
-  if (!ss) {
+  if (!ss?.transfers) {
     return
   }
   if (inst) {
@@ -59,5 +59,5 @@ export function onDestroyTransfer (id, sftpId) {
   const sftpInst = sftp(sftpId)
   const inst = transfer(id, sftpId)
   inst && inst.destroy && inst.destroy()
-  sftpInst && delete sftpInst.transfers[id]
+  if (sftpInst?.transfers) delete sftpInst.transfers[id]
 }

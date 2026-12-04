@@ -1,6 +1,5 @@
-import pick from 'lodash/pick.js'
-import { connectEndpoint } from './connect.js'
-import { endpointFields, getAgentOptions, getShareOptions, resolveKeyFiles } from './options.js'
+import { connectEndpoint, configuredCredentials } from './connect.js'
+import { endpointFields, buildConnectOptions } from './options.js'
 
 export function firstHopOptions (options) {
   const result = { ...options }
@@ -12,19 +11,20 @@ export function firstHopOptions (options) {
     destination[field] = options[field]
     result[field] = first[field]
   }
-  result.connectionHoppings = [...rest, destination]
+  // Hops inherit the bookmark agent unless they specify their own.
+  const agentDefaults = { useSshAgent: options.useSshAgent, sshAgent: options.sshAgent }
+  result.useSshAgent = first.useSshAgent ?? options.useSshAgent
+  result.sshAgent = first.sshAgent ?? options.sshAgent
+  result.connectionHoppings = [...rest, destination].map(hop => ({ ...agentDefaults, ...hop }))
   return result
 }
 
 async function connectHop (session, upstream, hop, forwardX11) {
-  const options = resolveKeyFiles({
-    ...pick(hop, endpointFields),
-    ...getAgentOptions(session.initOptions),
-    ...getShareOptions(session.initOptions)
-  })
+  const shared = { ...session.initOptions }
+  for (const field of endpointFields) delete shared[field]
+  const options = buildConnectOptions({ ...shared, ...hop })
   const { host, port = 22 } = options
-  const candidates = [{ options, keyName: options.privateKeyPath }]
-  return connectEndpoint(session, options, candidates, {
+  return connectEndpoint(session, options, configuredCredentials(options), {
     upstream,
     target: { host, port },
     forwardX11,

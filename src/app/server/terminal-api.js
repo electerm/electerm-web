@@ -54,12 +54,12 @@ export async function execCmd (ws, msg) {
   }
 }
 
-export async function manageTunnel (ws, { id, pid, request }) {
+export async function manageTunnel (ws, { id, pid, request, sshPageOwner }) {
   try {
     const term = terminals(pid)
     if (!term) throw new Error('SSH session disconnected')
     if (!term.manageTunnel) throw new Error('SSH tunnels unavailable for this session')
-    const data = await term.manageTunnel(request)
+    const data = await term.manageTunnel(request, ws, sshPageOwner)
     ws.s({ id, data })
   } catch (err) {
     ws.s({ id, error: { message: err.message } })
@@ -128,9 +128,10 @@ export function startTerminalLogFile (ws, msg) {
 
 export function createTerm (ws, msg) {
   const { id, body } = msg
-  terminal(body, ws)
+  terminal(body, ws, msg.sshPageOwner)
     .then(r => {
       const data = { pid: r.pid }
+      if (r.shareToken) data.shareToken = r.shareToken
       if (isDev) data.port = process.env.PORT
       if (r.isLocal && supportsLocalCwd) data.supportsLocalCwd = true
       ws.s({

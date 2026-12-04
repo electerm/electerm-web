@@ -23,6 +23,8 @@ test('detectLanguage: simplified / traditional Chinese', () => {
     'zh-TW': 'zh_tw',
     'zh-HK': 'zh_tw',
     'zh-Hant': 'zh_tw',
+    'zh-Hant-CN': 'zh_tw',
+    'zh-Hans-TW': 'zh_cn',
     'zh-Hant-TW': 'zh_tw'
   }
   for (const [tag, expected] of Object.entries(cases)) {
@@ -35,6 +37,8 @@ test('detectLanguage: region falls back to the only locale of that language', ()
   assert.equal(detectLanguage(['de-AT', 'de'], langs), 'de_de')
   assert.equal(detectLanguage('pt-PT', langs), 'pt_br')
   assert.equal(detectLanguage('ja', langs), 'ja_jp')
+  assert.equal(detectLanguage(['uk-UA', 'en'], langs), 'uk_ua')
+  assert.equal(detectLanguage(['zh-US', 'en'], langs), 'zh_cn')
 })
 
 test('detectLanguage: unusable input falls back to the default', () => {

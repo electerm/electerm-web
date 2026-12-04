@@ -1,7 +1,7 @@
 import express from 'express'
 import { index } from '../lib/view.js'
 import { getConstants } from '../lib/get-constants.js'
-import { resolve } from 'path'
+import { relative, resolve, sep } from 'path'
 import {
   cwd,
   isDev
@@ -31,8 +31,14 @@ export function httpRoutes (app, auth) {
       resolve(cwd, 'src/client/statics')
     ))
   } else {
-    app.use(express.static(
-      resolve(cwd, 'dist/assets')
-    ))
+    const assets = resolve(cwd, 'dist/assets')
+    app.get(/^\/css\/_temp_[^/]*\.css$/, (req, res) => res.set('Cache-Control', 'no-store').type('css').send(''))
+    app.use(express.static(assets, {
+      setHeaders (res, file) {
+        const name = relative(assets, file).split(sep).join('/')
+        const hashed = /^(?:chunk|assets)\/[^/]+-[\w-]{8}\.\w+$/.test(name)
+        res.setHeader('Cache-Control', hashed ? 'public, max-age=31536000, immutable' : 'no-store')
+      }
+    }))
   }
 }

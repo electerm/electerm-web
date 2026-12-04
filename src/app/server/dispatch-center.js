@@ -4,6 +4,7 @@
  */
 
 import { clientAssetEvents } from '../widgets/load-widget.js'
+import iconv from 'iconv-lite'
 import { Sftp } from './session-sftp.js'
 import { Ftp } from './session-ftp.js'
 import { instSftpKeys } from '../common/constants.js'
@@ -72,7 +73,11 @@ const commonHandlers = new Map(Object.entries({
   fs,
   runSync,
   'ssh-algorithms': (ws, { id }) => ws.s({ id, data: algorithmChoices() }),
-  'create-terminal': (ws, msg) => msg.body?.termType === 'ftp'
+  'supported-encodings': (ws, { id, labels }) => {
+    const data = labels.filter(label => typeof label === 'string' && iconv.encodingExists(label))
+    ws.s({ id, data })
+  },
+  'create-terminal': (ws, msg) => msg.body?.termType === 'ftp' && msg.body.shareFrom === undefined
     ? ws.s({ id: msg.id, data: { pid: 'ok' } })
     : createTerm(ws, msg),
   'test-terminal': testTerm,
@@ -100,6 +105,7 @@ export function initWs (app) {
 
       if (action === 'sftp-new') {
         const { id, terminalId, type } = msg
+        globalState.getSession(terminalId)?.trackFileSocket?.(ws)
         const Cls = type === 'ftp' ? Ftp : Sftp
         sftp(id, new Cls({
           uid: id,
@@ -161,6 +167,8 @@ export function initWs (app) {
       if (action === 'transfer-new') {
         const { sftpId, id, isFtp } = msg
         const session = sftp(sftpId)
+        if (!session?.transfers) return ws.close(1008, 'File session unavailable')
+        globalState.getSession(session.initOptions?.terminalId)?.trackFileSocket?.(ws)
         const encode = session.initOptions?.encode || 'utf8'
         const opts = Object.assign({}, msg, {
           sftp: session.sftp,
