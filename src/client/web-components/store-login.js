@@ -7,7 +7,9 @@ export default Store => {
     store.fetchingUser = true
     const res = await Fetch.get(window.et.url('/api/get-constants'), null, {
       handleErr: err => {
-        if (err.status === 401) store.hasLoginForm = err.headers.get('X-Electerm-Login-Form') === '1'
+        store.hasLoginForm = err.status === 401
+          ? err.headers.get('X-Electerm-Login-Form') === '1'
+          : undefined
         console.log(err)
       }
     })

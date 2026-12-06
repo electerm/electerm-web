@@ -24,7 +24,7 @@ export async function createApp () {
     log.info(`[TLS] loaded ${loadedCount} system CA certificate(s) into main process`)
   }
 
-  const { extensions = [] } = await getConf()
+  const extensions = (await getConf()).extensions || []
   const loginExtension = getLoginExtension(extensions)
   const auth = createBrowserAuth(process.env, basePath, { loginExtension })
   const app = express()

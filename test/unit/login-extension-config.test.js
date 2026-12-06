@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -14,6 +14,10 @@ test('a missing config is optional, a missing configured extension stops startup
   const code = `import { getConf } from ${JSON.stringify(loader.href)}; await getConf()`
   const read = () => promisify(execFile)(process.execPath, ['--input-type=module', '-e', code], { cwd: dir })
   await read()
+  const config = join(dir, 'config.js')
+  await symlink(join(dir, 'unmounted-config.js'), config, 'file')
+  await assert.rejects(read(), /ERR_MODULE_NOT_FOUND/)
+  await unlink(config)
   await writeFile(join(dir, 'config.js'), "import './missing-extension.js'\n")
   await assert.rejects(read(), /ERR_MODULE_NOT_FOUND/)
   await writeFile(join(dir, 'config.js'), "throw new Error('invalid extension settings')\n")

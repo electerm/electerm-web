@@ -205,3 +205,31 @@ test('only an explicit extension approval after the password can issue a session
   assert.equal(complete.status, 200)
   assert.equal(await f.status(complete.headers.get('set-cookie').split(';')[0]), 200)
 })
+
+test('async verification reserves the address and starts the cooldown when it finishes', async t => {
+  const entered = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  t.after(() => release.resolve(false))
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const f = await fixture(t, {
+    loginExtension: {
+      async verify () {
+        entered.resolve()
+        return release.promise
+      }
+    }
+  })
+  for (let i = 0; i < 4; i++) assert.equal((await f.post('/login', {})).status, 401)
+  const fifth = f.post('/login', { password: env.SERVER_PASS })
+  await entered.promise
+  assert.equal((await f.post('/login', {})).status, 429)
+  now += 2000
+  release.resolve(false)
+  assert.equal((await fifth).status, 401)
+  const cooldown = await f.post('/login', {})
+  assert.equal(cooldown.status, 429)
+  assert.equal(cooldown.headers.get('retry-after'), '1')
+  now += 1000
+  assert.equal((await f.post('/login', {})).status, 401)
+})

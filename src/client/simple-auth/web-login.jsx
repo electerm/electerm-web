@@ -28,8 +28,8 @@ import './web-login.styl'
 const LoginShell = lazy(() => import('./login-shell.jsx'))
 
 const ExtensionForm = lazy(async () => {
-  const path = window.et.url('/api/login/form')
-  const { createForm } = await import(/* @vite-ignore */ path)
+  const url = new URL(window.et.url('/api/login/form'), window.location.origin)
+  const { createForm } = await import(/* @vite-ignore */ url.href)
   return { default: createForm({ React, Input, Button }) }
 })
 
@@ -217,7 +217,9 @@ export default auto(function Login ({ store }) {
   if (!store.authChecked) {
     return withLoginTheme(renderLoading(), mode)
   } else if (!store.logined) {
-    if (window.et.authEnabled) return withLoginTheme(renderLogin(), mode)
+    if (window.et.authEnabled && store.hasLoginForm !== undefined) {
+      return withLoginTheme(renderLogin(), mode)
+    }
     return withLoginTheme(
       <div className='login-plain'>
         <p role='alert'>{t.loadFailed}</p>

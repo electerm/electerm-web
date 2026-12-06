@@ -115,28 +115,42 @@ export function createBrowserAuth (env, basePath, { idleMs = 30 * minute, lifeti
     const now = Date.now()
     const ip = req.socket.remoteAddress
     for (const [key, attempt] of failures) {
-      if (attempt.until <= now) failures.delete(key)
+      if (!attempt.pending && attempt.until <= now) failures.delete(key)
     }
     const attempt = failures.get(ip)
+    if (attempt?.pending) return res.set('Retry-After', '1').sendStatus(429)
     if (attempt?.retry > now || (!attempt && failures.size >= 4096)) {
       const seconds = Math.ceil(((attempt?.retry || now + minute) - now) / 1000)
       return res.set('Retry-After', String(seconds)).sendStatus(429)
     }
-    const ready = !loginExtension?.beforePassword || await loginExtension.beforePassword(req) === true
-    const supplied = req.body?.password
-    let valid = ready && typeof supplied === 'string' && timingSafeEqual(password, digest(supplied))
-    if (valid && loginExtension) {
-      valid = await loginExtension.verify(req, res) === true
-      if (res.headersSent) return
+
+    // Reserve the address before awaiting hooks. The same bounded map holds
+    // in-flight checks and cooldowns, including while an extension sends mail.
+    const entry = attempt || { count: 0, until: 0 }
+    entry.pending = true
+    failures.set(ip, entry)
+    try {
+      const ready = !loginExtension?.beforePassword || await loginExtension.beforePassword(req) === true
+      const supplied = req.body?.password
+      let valid = ready && typeof supplied === 'string' && timingSafeEqual(password, digest(supplied))
+      if (valid && loginExtension) {
+        valid = await loginExtension.verify(req, res) === true
+        if (res.headersSent) return
+      }
+      if (!valid) {
+        const failed = Date.now()
+        entry.count = (entry.until > failed ? entry.count : 0) + 1
+        const delay = entry.count < 5 ? 0 : Math.min(60, 2 ** Math.min(6, entry.count - 5)) * 1000
+        entry.retry = failed + delay
+        entry.until = failed + 15 * minute
+        console.warn('Login failed from', ip)
+        return res.sendStatus(401)
+      }
+      entry.count = 0
+    } finally {
+      entry.pending = false
+      if (!entry.count || entry.until <= Date.now()) failures.delete(ip)
     }
-    if (!valid) {
-      const count = (failures.get(ip)?.count || 0) + 1
-      const delay = count < 5 ? 0 : Math.min(60, 2 ** Math.min(6, count - 5)) * 1000
-      failures.set(ip, { count, retry: now + delay, until: now + 15 * minute })
-      console.warn('Login failed from', ip)
-      return res.sendStatus(401)
-    }
-    failures.delete(ip)
 
     revoke(sessionId(req))
     const id = randomBytes(32).toString('hex')
