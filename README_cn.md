@@ -213,6 +213,12 @@ DISABLE_LOCAL_TERMINAL=1
 
 浏览器会话在空闲 30 分钟或累计 12 小时后过期。退出登录或重启服务器会使会话失效，并断开对应的 WebSocket。已启用登录的用户升级后，刷新页面并使用原有 SERVER_PASS 重新登录。保留原有数据目录和配置即可，旧的 SERVER_SECRET 和 TOKEN_EXPIRED_TIME 可以留在配置中。使用旧 JWT 接口的客户端需要改用 Cookie 会话。不设置 ENABLE_AUTH 或留空时，任何能访问应用的人都可以直接使用。任何非空值（包括 0 和 false）均启用密码登录，与旧版本一致。远程使用时，在反向代理启用 TLS，并限制后端访问。默认按请求的 Host 校验浏览器来源。请让代理保留外部主机名和端口，或通过可选的 `PUBLIC_ORIGIN` 指定浏览器使用的 HTTPS 来源。
 
+### 登录扩展
+
+在 `config.js` 的 `extensions` 数组里注册登录扩展，并配置 `ENABLE_AUTH` 和 `SERVER_PASS`。一个扩展可以通过 `login` 提供额外验证，其他扩展可以继续使用 `appExtend`。服务器在每一步都会校验密码，只有扩展的 `verify` 返回 `true` 才会签发会话。
+
+[登录扩展示例](https://github.com/electerm/electerm-web-login-mfa) 包含图片验证码、滑块拼图、邮件验证码和 TOTP 的安装与测试说明。各个钩子的参数和返回值见[英文接口文档](./README.md#login-extensions)。
+
 ## 许可证
 
 MIT

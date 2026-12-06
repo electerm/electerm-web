@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { isAbsolute } from 'node:path'
 import { isIPv4 } from 'node:net'
 
 const minute = 60_000
@@ -13,7 +14,7 @@ function digest (value) {
   return createHash('sha256').update(value).digest()
 }
 
-export function createBrowserAuth (env, basePath, { idleMs = 30 * minute, lifetimeMs = 12 * 60 * minute } = {}) {
+export function createBrowserAuth (env, basePath, { idleMs = 30 * minute, lifetimeMs = 12 * 60 * minute, loginExtension } = {}) {
   const host = env.HOST
   const enabled = !!env.ENABLE_AUTH
   if (enabled && !env.SERVER_PASS?.trim()) {
@@ -28,6 +29,16 @@ export function createBrowserAuth (env, basePath, { idleMs = 30 * minute, lifeti
 
   if (enabled && !env.PUBLIC_ORIGIN && !loopback(host)) {
     console.warn('PUBLIC_ORIGIN is unset. Checking browser origins against the request Host.')
+  }
+
+  if (loginExtension) {
+    if (!enabled) throw new Error('Login extensions require ENABLE_AUTH')
+    if (typeof loginExtension.verify !== 'function' ||
+        (loginExtension.beforePassword !== undefined && typeof loginExtension.beforePassword !== 'function') ||
+        (loginExtension.challenge !== undefined && typeof loginExtension.challenge !== 'function') ||
+        (loginExtension.clientFile !== undefined && !isAbsolute(loginExtension.clientFile))) {
+      throw new Error('Invalid login extension')
+    }
   }
 
   const password = enabled ? digest(env.SERVER_PASS) : null
@@ -89,7 +100,13 @@ export function createBrowserAuth (env, basePath, { idleMs = 30 * minute, lifeti
       authority === url.hostname + ':' + env.PORT
   }
 
-  function login (req, res) {
+  function challenge (req, res) {
+    res.set('Cache-Control', 'no-store')
+    if (!validOrigin(req)) return res.sendStatus(403)
+    return loginExtension.challenge(req, res)
+  }
+
+  async function login (req, res) {
     res.set('Cache-Control', 'no-store')
     if (!validOrigin(req)) return res.sendStatus(403)
     if (!enabled) return res.json({ ok: true })
@@ -105,9 +122,15 @@ export function createBrowserAuth (env, basePath, { idleMs = 30 * minute, lifeti
       const seconds = Math.ceil(((attempt?.retry || now + minute) - now) / 1000)
       return res.set('Retry-After', String(seconds)).sendStatus(429)
     }
+    const ready = !loginExtension?.beforePassword || await loginExtension.beforePassword(req) === true
     const supplied = req.body?.password
-    if (typeof supplied !== 'string' || !timingSafeEqual(password, digest(supplied))) {
-      const count = (attempt?.count || 0) + 1
+    let valid = ready && typeof supplied === 'string' && timingSafeEqual(password, digest(supplied))
+    if (valid && loginExtension) {
+      valid = await loginExtension.verify(req, res) === true
+      if (res.headersSent) return
+    }
+    if (!valid) {
+      const count = (failures.get(ip)?.count || 0) + 1
       const delay = count < 5 ? 0 : Math.min(60, 2 ** Math.min(6, count - 5)) * 1000
       failures.set(ip, { count, retry: now + delay, until: now + 15 * minute })
       console.warn('Login failed from', ip)
@@ -117,7 +140,8 @@ export function createBrowserAuth (env, basePath, { idleMs = 30 * minute, lifeti
 
     revoke(sessionId(req))
     const id = randomBytes(32).toString('hex')
-    const session = { origin: req.headers.origin, expires: now + lifetimeMs, lastUsed: now, sockets: new Set() }
+    const issued = Date.now()
+    const session = { origin: req.headers.origin, expires: issued + lifetimeMs, lastUsed: issued, sockets: new Set() }
     sessions.set(id, session)
     scheduleExpiry(id, session)
     res.cookie(cookieName, id, cookieOptions(req)).json({ ok: true })
@@ -137,7 +161,10 @@ export function createBrowserAuth (env, basePath, { idleMs = 30 * minute, lifeti
   function requireSession (req, res, next) {
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
       (!validOrigin(req) || !matchesSessionOrigin(req))) return res.sendStatus(403)
-    if (enabled && !lookup(req)) return res.sendStatus(401)
+    if (enabled && !lookup(req)) {
+      if (loginExtension?.clientFile) res.set('X-Electerm-Login-Form', '1')
+      return res.set('Cache-Control', 'no-store').sendStatus(401)
+    }
     req.auth = { id: env.SERVER_USER || 'default_user' }
     res.set('Cache-Control', 'no-store')
     next()
@@ -157,5 +184,13 @@ export function createBrowserAuth (env, basePath, { idleMs = 30 * minute, lifeti
     ws.on('message', () => { session.lastUsed = Date.now() })
   }
 
-  return { login, logout, requireSession, verifyClient, trackSocket }
+  return {
+    challenge: loginExtension?.challenge && challenge,
+    clientFile: loginExtension?.clientFile,
+    login,
+    logout,
+    requireSession,
+    verifyClient,
+    trackSocket
+  }
 }

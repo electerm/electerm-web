@@ -6,6 +6,7 @@ import express from 'express'
 import expressWs from 'express-ws'
 import WebSocket from 'ws'
 import pug from 'pug'
+import { getLoginExtension } from '../../src/app/lib/extensions.js'
 import { createBrowserAuth } from '../../src/app/lib/browser-auth.js'
 
 const env = { ENABLE_AUTH: '1', HOST: '127.0.0.1', PORT: '5577', SERVER_PASS: '1', PUBLIC_ORIGIN: 'https://terminal.example' }
@@ -19,6 +20,7 @@ async function fixture (t, options, overrides) {
   const { getWss } = expressWs(app, server, { wsOptions: { verifyClient: auth.verifyClient } })
   getWss().prependListener('connection', auth.trackSocket)
   app.use(express.json())
+  if (auth.challenge) app.post('/app/login/challenge', auth.challenge)
   app.post('/app/login', auth.login)
   app.post('/app/logout', auth.logout)
   app.get('/app/private', auth.requireSession, (req, res) => res.json(req.auth))
@@ -159,4 +161,47 @@ test('page bootstrap preserves text without emitting literal HTML delimiters', (
   const line = html.match(/window\.et = (\{[^\n]*?\})/)[1]
   assert.equal(JSON.parse(line).label, '<label>')
   assert.ok(!line.includes('<'))
+})
+
+test('login extension configuration requires one verifier and enabled password authentication', () => {
+  assert.equal(getLoginExtension([{ appExtend () {} }]), undefined)
+  assert.throws(() => getLoginExtension([{ login: {} }, { login: {} }]), /only one/)
+  assert.throws(() => getLoginExtension([{ login: null }]), /Missing/)
+  assert.throws(() => createBrowserAuth(env, '', { loginExtension: {} }), /Invalid/)
+  assert.throws(() => createBrowserAuth({ ...env, ENABLE_AUTH: '' }, '', {
+    loginExtension: { verify: () => true }
+  }), /ENABLE_AUTH/)
+})
+
+test('only an explicit extension approval after the password can issue a session', async t => {
+  let checks = 0
+  const loginExtension = {
+    challenge: (req, res) => res.json({ prompt: 'test' }),
+    beforePassword: req => req.body.ready === true,
+    async verify (req, res) {
+      checks++
+      if (req.body.step === 'begin') return res.status(202).json({ next: 'confirm' })
+      return req.body.approved
+    }
+  }
+  const f = await fixture(t, { loginExtension })
+  assert.equal((await f.post('/login/challenge', {}, { origin: 'https://other.example' })).status, 403)
+  const challenge = await f.post('/login/challenge', {})
+  assert.equal(challenge.headers.get('cache-control'), 'no-store')
+  assert.deepEqual(await challenge.json(), { prompt: 'test' })
+  const submit = data => f.post('/login', { password: env.SERVER_PASS, ready: true, ...data })
+  for (const data of [{ password: 'bad' }, { ready: false }]) {
+    assert.equal((await submit({ approved: true, ...data })).status, 401)
+  }
+  assert.equal(checks, 0)
+  const pending = await submit({ step: 'begin' })
+  assert.equal(pending.status, 202)
+  assert.equal(pending.headers.get('set-cookie'), null)
+  assert.equal(await f.status(''), 401)
+  await assert.rejects(f.socket(''), /401/)
+  assert.equal((await submit({})).status, 401)
+  assert.equal((await submit({ approved: 'true' })).status, 401)
+  const complete = await submit({ approved: true })
+  assert.equal(complete.status, 200)
+  assert.equal(await f.status(complete.headers.get('set-cookie').split(';')[0]), 200)
 })

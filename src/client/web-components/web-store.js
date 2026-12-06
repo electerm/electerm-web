@@ -16,6 +16,7 @@ class Store extends StateStore {
       {
         logined: false,
         authChecked: false,
+        hasLoginForm: false,
         fetchingUser: false,
         logining: false,
         height: window.innerHeight,

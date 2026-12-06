@@ -1,27 +1,15 @@
-import {
-  cwd
-} from '../common/runtime-constants.js'
-import log from '../common/log.js'
-import {
-  resolve
-} from 'path'
-
-const glob = {}
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { cwd } from '../common/runtime-constants.js'
 
 export async function getConf () {
-  if (glob.conf) {
-    return glob.conf
+  const url = pathToFileURL(resolve(cwd, 'config.js')).href
+  try {
+    return await import(url)
+  } catch (err) {
+    // Only config.js itself is optional. A broken configured login extension
+    // must stop startup rather than silently reverting to password-only login.
+    if (err.code === 'ERR_MODULE_NOT_FOUND' && err.url === url) return {}
+    throw err
   }
-  const conf = await import(
-    resolve(cwd, 'config.js')
-  ).catch(err => {
-    if (err.code === 'ERR_MODULE_NOT_FOUND') {
-      return
-    }
-    log.error('read config.js failed', err)
-  })
-  if (conf) {
-    glob.conf = conf
-  }
-  return glob.conf || {}
 }

@@ -3,7 +3,8 @@ import { createBrowserAuth } from '../lib/browser-auth.js'
 import pug from 'pug'
 import { wsRoutes } from '../routes/ws.js'
 import { httpRoutes } from '../routes/http.js'
-import { applyExtensions } from '../lib/extensions.js'
+import { getConf } from '../lib/conf.js'
+import { applyExtensions, getLoginExtension } from '../lib/extensions.js'
 import morgan from 'morgan'
 import {
   basePath,
@@ -23,7 +24,9 @@ export async function createApp () {
     log.info(`[TLS] loaded ${loadedCount} system CA certificate(s) into main process`)
   }
 
-  const auth = createBrowserAuth(process.env, basePath)
+  const { extensions = [] } = await getConf()
+  const loginExtension = getLoginExtension(extensions)
+  const auth = createBrowserAuth(process.env, basePath, { loginExtension })
   const app = express()
   // optional BASE_PATH sub-path, see ./base-path.js
   app.use(stripBasePath())
@@ -69,6 +72,6 @@ export async function createApp () {
       log.error('widget css broadcast fails', e)
     }
   })
-  await applyExtensions(app, auth.requireSession)
+  await applyExtensions(app, auth.requireSession, extensions)
   return app
 }

@@ -1,5 +1,5 @@
 import { auto } from 'manate/react'
-import { useState, useEffect, useRef, lazy, Suspense } from 'react'
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react'
 import {
   Button,
   ConfigProvider,
@@ -26,6 +26,12 @@ import './web-login.styl'
 // (ENABLE_AUTH off) goes from the auth check straight to the app without ever
 // downloading the scene: no three.js, no .glb, no starfield canvas.
 const LoginShell = lazy(() => import('./login-shell.jsx'))
+
+const ExtensionForm = lazy(async () => {
+  const path = window.et.url('/api/login/form')
+  const { createForm } = await import(/* @vite-ignore */ path)
+  return { default: createForm({ React, Input, Button }) }
+})
 
 const themeKey = 'electermWebLoginTheme'
 
@@ -144,6 +150,20 @@ export default auto(function Login ({ store }) {
       logining,
       fetchingUser
     } = store
+
+    if (store.hasLoginForm) {
+      return (
+        <LoginSceneBoundary fallback={<p role='alert'>{t.loadFailed} <Button onClick={() => window.location.reload()}>{t.retry}</Button></p>}>
+          <Suspense fallback={renderLoading()}>
+            <h2 className='login-form-title'>electerm-web</h2>
+            <ExtensionForm
+              lang={lang} text={t} busy={logining || fetchingUser}
+              login={credentials => store.login(credentials)} url={window.et.url}
+            />
+          </Suspense>
+        </LoginSceneBoundary>
+      )
+    }
 
     return (
       <>

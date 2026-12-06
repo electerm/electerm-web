@@ -14,6 +14,12 @@ import { iconRoutes } from './icon.js'
 export function httpRoutes (app, auth) {
   app.get('/', index)
   app.post('/api/login', auth.login)
+  if (auth.challenge) app.post('/api/login/challenge', auth.challenge)
+  if (auth.clientFile) {
+    app.get('/api/login/form', (req, res) => {
+      res.set('Cache-Control', 'no-store').type('js').sendFile(auth.clientFile, { dotfiles: 'allow' })
+    })
+  }
   app.post('/api/logout', auth.logout)
   app.get('/api/get-constants', auth.requireSession, getConstants)
   fileTransferRoutes(app, auth.requireSession)
