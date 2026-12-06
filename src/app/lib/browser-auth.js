@@ -4,6 +4,7 @@ import { isIPv4 } from 'node:net'
 
 const minute = 60_000
 const cookieName = 'electerm_session'
+const interrupted = Symbol('verification interrupted')
 
 function loopback (host) {
   return host === 'localhost' || host === '::1' || host === '[::1]' ||
@@ -14,7 +15,12 @@ function digest (value) {
   return createHash('sha256').update(value).digest()
 }
 
-export function createBrowserAuth (env, basePath, { idleMs = 30 * minute, lifetimeMs = 12 * 60 * minute, loginExtension } = {}) {
+export function createBrowserAuth (env, basePath, {
+  idleMs = 30 * minute,
+  lifetimeMs = 12 * 60 * minute,
+  verificationTimeoutMs = 2 * minute,
+  loginExtension
+} = {}) {
   const host = env.HOST
   const enabled = !!env.ENABLE_AUTH
   if (enabled && !env.SERVER_PASS?.trim()) {
@@ -106,6 +112,38 @@ export function createBrowserAuth (env, basePath, { idleMs = 30 * minute, lifeti
     return loginExtension.challenge(req, res)
   }
 
+  function matchesPassword (req) {
+    const supplied = req.body?.password
+    return typeof supplied === 'string' && timingSafeEqual(password, digest(supplied))
+  }
+
+  async function verifyExtension (req, res) {
+    const controller = new AbortController()
+    const { promise: stopped, resolve } = Promise.withResolvers()
+    function stop () {
+      resolve(interrupted)
+      controller.abort()
+    }
+    function onClose () {
+      if (!res.writableFinished) stop()
+    }
+    const timer = setTimeout(stop, verificationTimeoutMs).unref()
+    res.once('close', onClose)
+    try {
+      if (res.destroyed) return interrupted
+      if (loginExtension.beforePassword) {
+        const ready = await Promise.race([stopped, loginExtension.beforePassword(req, controller.signal)])
+        if (ready === interrupted) return interrupted
+        if (ready !== true) return false
+      }
+      if (!matchesPassword(req)) return false
+      return await Promise.race([stopped, loginExtension.verify(req, res, controller.signal)])
+    } finally {
+      clearTimeout(timer)
+      res.off('close', onClose)
+    }
+  }
+
   async function login (req, res) {
     res.set('Cache-Control', 'no-store')
     if (!validOrigin(req)) return res.sendStatus(403)
@@ -130,21 +168,18 @@ export function createBrowserAuth (env, basePath, { idleMs = 30 * minute, lifeti
     entry.pending = true
     failures.set(ip, entry)
     try {
-      const ready = !loginExtension?.beforePassword || await loginExtension.beforePassword(req) === true
-      const supplied = req.body?.password
-      let valid = ready && typeof supplied === 'string' && timingSafeEqual(password, digest(supplied))
-      if (valid && loginExtension) {
-        valid = await loginExtension.verify(req, res) === true
-        if (res.headersSent) return
-      }
-      if (!valid) {
+      const verdict = loginExtension ? await verifyExtension(req, res) : matchesPassword(req)
+      if (verdict === interrupted && !res.headersSent && !res.destroyed) return res.sendStatus(503)
+      if (res.headersSent && res.statusCode !== 401 && verdict !== false) return
+      if (verdict !== true || res.headersSent || res.destroyed) {
         const failed = Date.now()
         entry.count = (entry.until > failed ? entry.count : 0) + 1
         const delay = entry.count < 5 ? 0 : Math.min(60, 2 ** Math.min(6, entry.count - 5)) * 1000
         entry.retry = failed + delay
         entry.until = failed + 15 * minute
         console.warn('Login failed from', ip)
-        return res.sendStatus(401)
+        if (!res.headersSent && !res.destroyed) res.sendStatus(401)
+        return
       }
       entry.count = 0
     } finally {

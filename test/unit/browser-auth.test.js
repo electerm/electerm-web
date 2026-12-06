@@ -233,3 +233,86 @@ test('async verification reserves the address and starts the cooldown when it fi
   now += 1000
   assert.equal((await f.post('/login', {})).status, 401)
 })
+
+test('a timeout releases the peer and a late hook cannot finish login', async t => {
+  const late = Promise.withResolvers()
+  let firstSignal
+  let checks = 0
+  const f = await fixture(t, {
+    verificationTimeoutMs: 60,
+    loginExtension: {
+      beforePassword (req, signal) {
+        if (!firstSignal) {
+          firstSignal = signal
+          return late.promise
+        }
+        return true
+      },
+      verify () {
+        checks++
+        return true
+      }
+    }
+  })
+  const credentials = { password: env.SERVER_PASS }
+  const timeout = await f.post('/login', credentials)
+  assert.equal(timeout.status, 503)
+  assert.equal(timeout.headers.get('set-cookie'), null)
+  assert.equal(firstSignal.aborted, true)
+  late.resolve(true)
+  assert.equal((await f.post('/login', credentials)).status, 200)
+  assert.equal(checks, 1)
+})
+
+test('a disconnected login cancels verification and releases its peer address', async t => {
+  const entered = Promise.withResolvers()
+  const stopped = Promise.withResolvers()
+  const late = Promise.withResolvers()
+  const f = await fixture(t, {
+    loginExtension: {
+      verify (req, res, signal) {
+        if (req.body.wait) {
+          signal.addEventListener('abort', stopped.resolve, { once: true })
+          entered.resolve()
+          return late.promise
+        }
+        return true
+      }
+    }
+  })
+  const controller = new AbortController()
+  const request = fetch(f.origin + '/app/login', {
+    method: 'POST',
+    signal: controller.signal,
+    headers: { origin: env.PUBLIC_ORIGIN, 'content-type': 'application/json' },
+    body: JSON.stringify({ password: env.SERVER_PASS, wait: true })
+  })
+  await entered.promise
+  controller.abort()
+  await assert.rejects(request, { name: 'AbortError' })
+  await stopped.promise
+  assert.equal((await f.post('/login', { password: env.SERVER_PASS })).status, 200)
+  late.resolve(true)
+})
+
+test('extension 401 responses and explicit false verdicts count towards cooldown', async t => {
+  const f = await fixture(t, {
+    loginExtension: {
+      verify (req, res) {
+        if (req.body.custom) {
+          res.status(403).json({ reason: 'declined' })
+          return false
+        }
+        return res.status(401).json({ reason: 'declined' })
+      }
+    }
+  })
+  for (let i = 0; i < 5; i++) {
+    const custom = i % 2 === 1
+    const result = await f.post('/login', { password: env.SERVER_PASS, custom })
+    assert.equal(result.status, custom ? 403 : 401)
+    assert.deepEqual(await result.json(), { reason: 'declined' })
+    assert.equal(result.headers.get('set-cookie'), null)
+  }
+  assert.equal((await f.post('/login', { password: env.SERVER_PASS })).status, 429)
+})
