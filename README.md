@@ -216,6 +216,21 @@ Sessions live in the server process. They expire after 30 minutes of inactivity 
 
 Leave `ENABLE_AUTH` unset or empty for open access. Anyone who can reach the app can use it without signing in. Any nonempty value (including `0` or `false`) enables password login, as in previous releases.
 
+### Login extensions
+
+A trusted server extension can add verification to the password login. Register it in the existing `extensions` array in `config.js` and set `ENABLE_AUTH` and `SERVER_PASS`. One extension can own the login flow. Other extensions can continue to use `appExtend`.
+
+| Member of `extension.login` | Contract |
+| --- | --- |
+| `beforePassword(req, signal)` | Optional. Return `true` to proceed to the password check. |
+| `verify(req, res, signal)` | Required. Runs after the password passes on **every** submission. Return `true` to issue a session, return `false` to reject, or send a response such as `res.status(202).json({ ... })` for another step. |
+| `challenge(req, res)` | Optional handler for `POST /api/login/challenge`. The host checks the browser origin and sets `Cache-Control: no-store`. The extension controls challenge expiry and issuance limits. |
+| `clientFile` | Optional absolute path to a single public browser ES module. It exports `createForm({ React, Input, Button })`, returning a React component that receives `{ lang, text, busy, login, url }`. |
+
+The hooks may be async. The host allows one verification at a time per peer address. It aborts the supplied `AbortSignal` when the client disconnects during verification or the hooks exceed two minutes in total. Pass that signal to external services that support cancellation. A timeout returns 503. A failed verdict or an HTTP 401 sent by the verifier counts toward the normal per-address login limit. The form calls `await login({ password, ...fields })` for each step. A 202 returns the response JSON to the form. A completed login returns an empty string after the app loads the protected constants. Failures return a login translation key. Use `url('/api/login/challenge')` for subpath-aware requests. Keep server configuration and secrets outside the public browser module.
+
+The [self-hosted login example](https://github.com/electerm/electerm-web-login-mfa) includes installation instructions and tests for image and slider CAPTCHA, email codes and TOTP.
+
 ## License
 
 MIT

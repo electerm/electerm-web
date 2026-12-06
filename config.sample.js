@@ -66,3 +66,11 @@ export const extensions = [
   }
 ]
 */
+
+/*
+ * To add verification to password login, include the provider in the same
+ * extensions array. See README.md#login-extensions for the hook contract.
+ *
+ * import { createExtension } from '../electerm-web-login-mfa/index.js'
+ * export const extensions = [createExtension()]
+ */

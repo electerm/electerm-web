@@ -1,5 +1,5 @@
 import { auto } from 'manate/react'
-import { useState, useEffect, useRef, lazy, Suspense } from 'react'
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react'
 import {
   Button,
   ConfigProvider,
@@ -26,6 +26,12 @@ import './web-login.styl'
 // (ENABLE_AUTH off) goes from the auth check straight to the app without ever
 // downloading the scene: no three.js, no .glb, no starfield canvas.
 const LoginShell = lazy(() => import('./login-shell.jsx'))
+
+const ExtensionForm = lazy(async () => {
+  const url = new URL(window.et.url('/api/login/form'), window.location.origin)
+  const { createForm } = await import(/* @vite-ignore */ url.href)
+  return { default: createForm({ React, Input, Button }) }
+})
 
 const themeKey = 'electermWebLoginTheme'
 
@@ -145,6 +151,20 @@ export default auto(function Login ({ store }) {
       fetchingUser
     } = store
 
+    if (store.hasLoginForm) {
+      return (
+        <LoginSceneBoundary fallback={<p role='alert'>{t.loadFailed} <Button onClick={() => window.location.reload()}>{t.retry}</Button></p>}>
+          <Suspense fallback={renderLoading()}>
+            <h2 className='login-form-title'>electerm-web</h2>
+            <ExtensionForm
+              lang={lang} text={t} busy={logining || fetchingUser}
+              login={credentials => store.login(credentials)} url={window.et.url}
+            />
+          </Suspense>
+        </LoginSceneBoundary>
+      )
+    }
+
     return (
       <>
         <h2 className='login-form-title'>electerm-web</h2>
@@ -197,7 +217,9 @@ export default auto(function Login ({ store }) {
   if (!store.authChecked) {
     return withLoginTheme(renderLoading(), mode)
   } else if (!store.logined) {
-    if (window.et.authEnabled) return withLoginTheme(renderLogin(), mode)
+    if (window.et.authEnabled && store.hasLoginForm !== undefined) {
+      return withLoginTheme(renderLogin(), mode)
+    }
     return withLoginTheme(
       <div className='login-plain'>
         <p role='alert'>{t.loadFailed}</p>
