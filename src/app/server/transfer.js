@@ -10,6 +10,11 @@ import { Transfer as Ssh2ScpTransfer } from 'ssh2-scp/transfer'
 import { FolderTransfer } from 'ssh2-scp/folder-transfer'
 import iconv from 'iconv-lite'
 
+const defaultChunkSize = 32 * 1024
+const defaultConcurrency = 64
+const largeUploadChunkSize = 128 * 1024
+const transferWindow = defaultChunkSize * defaultConcurrency
+
 export class Transfer {
   constructor ({
     remotePath,
@@ -39,8 +44,8 @@ export class Transfer {
     this.options = options
     this.conn = conn
     this.isDirectory = isDirectory
-    this.concurrency = options.concurrency || 64
-    this.chunkSize = options.chunkSize || 32768
+    this.concurrency = options.concurrency || defaultConcurrency
+    this.chunkSize = options.chunkSize || defaultChunkSize
     this.mode = options.mode
     this.encode = encode
     this.onData = _.throttle((count) => {
@@ -240,7 +245,6 @@ export class Transfer {
     // internal state variables
     let pdst = 0
     let total = 0
-    let bufsize = chunkSize * concurrency
 
     const { fsize } = this
 
@@ -294,6 +298,21 @@ export class Transfer {
       return onerror()
     }
 
+    if (src === fs && !this.options.chunkSize && !this.options.concurrency) {
+      const maxWriteLength = dst.getMaxWriteLength?.(destHandle)
+      if (maxWriteLength === 0) {
+        return onerror(new Error('SFTP packet limit leaves no room for file data'))
+      }
+      if (maxWriteLength >= largeUploadChunkSize && fsize >= transferWindow) {
+        // Keep the same 2 MiB in flight with fewer WRITE requests.
+        chunkSize = largeUploadChunkSize
+        concurrency = transferWindow / chunkSize
+      } else if (maxWriteLength < chunkSize) {
+        chunkSize = maxWriteLength
+      }
+    }
+
+    let bufsize = chunkSize * concurrency
     // Use less memory where possible
     while (bufsize > fsize) {
       if (concurrency === 1) {

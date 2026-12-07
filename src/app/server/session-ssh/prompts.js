@@ -40,6 +40,19 @@ export function credentialPrompt (name, prompt, echo = false) {
   return { name, instructions: [''], prompts: [{ prompt, echo }] }
 }
 
+export async function askAccountPassword (session, target, username, { bookmarkEndpoint, keyboardOnly, interactiveValues }, owner, acceptedDiscoveredKey) {
+  const prompt = credentialPrompt(`password for ${username}@${target.host}`, 'password')
+  const { bookmarkPasswordRequest } = session.initOptions
+  const id = generate()
+  if (bookmarkEndpoint && username && bookmarkPasswordRequest && !keyboardOnly && !interactiveValues) {
+    prompt.bookmarkPasswordRequest = bookmarkPasswordRequest
+    prompt.bookmarkUsername = username
+    if (acceptedDiscoveredKey) prompt.discoverSshKeysWithPassword = true
+  }
+  const [password] = await session.prompts.ask(prompt, null, owner, interactiveValues, id)
+  return { password, promptId: prompt.bookmarkPasswordRequest && id }
+}
+
 export class InteractivePrompts {
   constructor (session) {
     this.session = session
@@ -51,7 +64,7 @@ export class InteractivePrompts {
     this.aborted = false
   }
 
-  async ask (options, savedPassword, owner, interactiveValues) {
+  async ask (options, savedPassword, owner, interactiveValues, id = generate()) {
     if (owner && this.closedConnections.has(owner)) throw new Error('SSH connection closed before the prompt')
     const { initOptions, ws } = this.session
     if (options.mode !== 'confirm') {
@@ -62,7 +75,6 @@ export class InteractivePrompts {
     }
     if (!ws) throw new Error('SSH authentication requires an interactive prompt')
 
-    const id = generate()
     const { tabId } = initOptions
     ws.s({
       id,

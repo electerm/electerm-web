@@ -18,11 +18,13 @@ import ssh2 from '../../src/app/server/ssh2.js'
 const host = '127.0.0.1'
 
 test('reusing a jump-host bookmark keeps saved credentials with their endpoint', () => {
-  const destination = { host: 'destination', password: 'destination-password', interactiveValues: 'destination-code' }
+  const destination = { host: 'destination', password: 'destination-password', discoverSshKeysWithPassword: true, interactiveValues: 'destination-code' }
   const jump = { host: 'jump', interactiveValues: 'jump-code' }
   const bookmark = { ...destination, hasHopping: true, connectionHoppings: [jump] }
   const first = firstHopOptions(bookmark)
   assert.equal(first.password, undefined)
+  assert.equal(first.discoverSshKeysWithPassword, undefined)
+  assert.equal(first.connectionHoppings[0].discoverSshKeysWithPassword, true)
   assert.equal(first.interactiveValues, jump.interactiveValues)
   assert.equal(first.connectionHoppings[0].password, destination.password)
   assert.equal(first.connectionHoppings[0].interactiveValues, destination.interactiveValues)
@@ -96,10 +98,17 @@ test('the web client can manage a live SSH tunnel and receives final output befo
       control.send(JSON.stringify({ id, ...payload }))
     })
   }
+  let promptId
   common.on('message', raw => {
     const msg = JSON.parse(raw)
-    if (msg.action === 'session-interactive' && msg.options.mode === 'confirm') {
+    if (msg.action !== 'session-interactive') return
+    if (msg.options.mode === 'confirm') {
       common.send(JSON.stringify({ id: msg.id, results: ['trust'] }))
+    } else {
+      assert.equal(msg.options.bookmarkPasswordRequest, 'bookmark-request')
+      assert.equal(msg.options.bookmarkUsername, 'user')
+      promptId = msg.id
+      common.send(JSON.stringify({ id: msg.id, results: ['fixture'] }))
     }
   })
 
@@ -111,12 +120,23 @@ test('the web client can manage a live SSH tunnel and receives final output befo
   assert.deepEqual(encodings, ['utf8', 'gbk'])
 
   const sshPageOwner = 'original-page'
-  const { pid, shareToken } = await request({
+  const { pid, shareToken, acceptedPasswordPrompt } = await request({
     action: 'create-terminal',
     sshPageOwner,
-    body: { host, port: ssh.address().port, username: 'user', password: 'fixture', useSshAgent: false, termType: 'ssh' }
+    body: {
+      host,
+      port: ssh.address().port,
+      username: 'user',
+      bookmarkPasswordRequest: 'bookmark-request',
+      identityFiles: [],
+      useSshAgent: false,
+      termType: 'ssh'
+    }
   })
   t.after(() => globalState.getSession(pid)?.kill())
+  assert.ok(promptId)
+  assert.equal(acceptedPasswordPrompt, promptId)
+  const connectionsAfterLogin = connections
   const manage = (command, args) => request({ action: 'manage-ssh-tunnel', pid, request: { command, ...args } })
   const port = await tryBind(0)
   const tunnel = { sshTunnel: 'forwardLocalToRemote', sshTunnelLocalPort: String(port), sshTunnelRemotePort: 80 }
@@ -156,7 +176,8 @@ test('the web client can manage a live SSH tunnel and receives final output befo
   const sibling = await share(sshPageOwner, shareToken)
   t.after(() => globalState.getSession(sibling.pid)?.kill())
   assert.notEqual(sibling.shareToken, shareToken)
-  assert.equal(connections, 1)
+  assert.equal(connections, connectionsAfterLogin)
+  assert.equal(sibling.acceptedPasswordPrompt, undefined)
   const other = connect('/terminals/' + sibling.pid)
   await once(other, 'open')
   const update = once(reconnected, 'message')

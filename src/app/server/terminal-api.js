@@ -131,6 +131,7 @@ export function createTerm (ws, msg) {
   terminal(body, ws, msg.sshPageOwner)
     .then(r => {
       const data = { pid: r.pid }
+      if (r.acceptedPasswordPrompt) data.acceptedPasswordPrompt = r.acceptedPasswordPrompt
       if (r.shareToken) data.shareToken = r.shareToken
       if (isDev) data.port = process.env.PORT
       if (r.isLocal && supportsLocalCwd) data.supportsLocalCwd = true

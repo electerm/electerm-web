@@ -19,7 +19,7 @@ export function firstHopOptions (options) {
   return result
 }
 
-async function connectHop (session, upstream, hop, forwardX11) {
+async function connectHop (session, upstream, hop, isDestination) {
   const shared = { ...session.initOptions }
   for (const field of endpointFields) delete shared[field]
   const options = buildConnectOptions({ ...shared, ...hop })
@@ -27,7 +27,8 @@ async function connectHop (session, upstream, hop, forwardX11) {
   return connectEndpoint(session, options, configuredCredentials(options), {
     upstream,
     target: { host, port },
-    forwardX11,
+    forwardX11: isDestination,
+    bookmarkEndpoint: isDestination && session.initOptions.hasHopping,
     keyboardOnly: !!hop.isMFA,
     interactiveValues: hop.interactiveValues
   })

@@ -12,7 +12,8 @@ const { utils } = ssh2
 
 export const endpointFields = [
   'host', 'port', 'username', 'password', 'privateKey', 'privateKeyPath',
-  'passphrase', 'certificate', 'certificatePath', 'agentIdentity', 'identityFiles', 'identitiesOnly'
+  'passphrase', 'certificate', 'certificatePath', 'agentIdentity', 'identityFiles', 'identitiesOnly',
+  'discoverSshKeysWithPassword'
 ]
 
 export function isIdentityPublicKey (name) {

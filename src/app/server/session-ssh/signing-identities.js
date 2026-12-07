@@ -35,7 +35,7 @@ export async function * signingIdentities (options, askPassphrase) {
   const deferred = []
   const files = options.signingFiles || []
   for (const file of options.inlineSigningKey ? [null, ...files] : files) {
-    const name = file || 'privateKey'
+    const name = file || options.keyName || 'privateKey'
     let data = options.inlineSigningKey
     let inlinePublic
     if (file) {
@@ -79,6 +79,15 @@ export async function * signingIdentities (options, askPassphrase) {
     for (const offered of withCertificate(key, certificate)) yield { type: 'publickey', username, key: offered }
   }
   if (remainingAgent) yield * availableAgentKeys(remainingAgent, username)
+}
+
+// Start discovery on the existing transport only if ssh2 requests this signer.
+export async function * discoveredSigningIdentities (discover, askPassphrase) {
+  for await (const { options, keyName } of discover()) {
+    if (options.signingFiles || options.privateKey) {
+      yield * signingIdentities({ ...options, inlineSigningKey: options.privateKey, keyName, remainingAgent: undefined }, askPassphrase)
+    }
+  }
 }
 
 export async function * availableAgentKeys (agent, username) {
