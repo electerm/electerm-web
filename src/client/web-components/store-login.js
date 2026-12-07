@@ -14,11 +14,13 @@ export default Store => {
       }
     })
     if (res) {
-      Object.assign(window.pre, res)
+      const { settingsLinks = [], ...constants } = res
+      Object.assign(window.pre, constants)
       window.reqs.fs.constants = window.pre.fsConstants
       store.updateConfig(res.config)
       await initWsCommon()
       Object.assign(store, {
+        settingsLinks,
         logined: true,
         authChecked: true,
         fetchingUser: false,
@@ -29,6 +31,7 @@ export default Store => {
       console.log('getConstants err')
       store.authChecked = true
       Object.assign(store, {
+        settingsLinks: [],
         authChecked: true,
         logined: false,
         fetchingUser: false

@@ -231,6 +231,36 @@ The hooks may be async. The host allows one verification at a time per peer addr
 
 The [self-hosted login example](https://github.com/electerm/electerm-web-login-mfa) includes installation instructions and tests for image and slider CAPTCHA, email codes and TOTP.
 
+### Settings extensions
+
+A trusted server extension can add links to the native Settings sidebar. Each link opens a standalone page in a new browser tab. The extension can build its page with any frontend stack and serve the output through `appExtend`.
+
+Set `ENABLE_AUTH` and `SERVER_PASS`, then register the link in the extension's `settings` array in `config.js`.
+
+```js
+import { fileURLToPath } from 'node:url'
+import express from 'express'
+
+const settingsDir = fileURLToPath(new URL('../service-settings/dist/', import.meta.url))
+
+export const extensions = [{
+  settings: [{
+    id: 'service-settings',
+    title: { en: 'Service settings', zh: '服务设置' },
+    path: '/service-settings/'
+  }],
+  appExtend (app, requireSession) {
+    app.use('/service-settings', requireSession, express.static(settingsDir))
+  }
+}]
+```
+
+- `id` must be unique across all registered links. Use lowercase letters, digits and hyphens, such as `service-settings`.
+- `title` can be a string or a map of locale identifiers to strings. Electerm tries the configured locale, its language, `en`, `en_us`, then the first translation. Locale keys such as `zh-CN` and `zh_cn` are equivalent.
+- `path` is a same-origin route beginning with `/`. Electerm adds `BASE_PATH` to the link when needed. Use relative asset URLs so the page and its build output work under that prefix.
+
+Electerm includes the links in the signed-in app's configuration. Keep the build output in the extension's directory outside the electerm-web project, and use `requireSession` to protect the HTML, assets, and API routes served by `appExtend`.
+
 ## License
 
 MIT

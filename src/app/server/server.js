@@ -4,7 +4,7 @@ import pug from 'pug'
 import { wsRoutes } from '../routes/ws.js'
 import { httpRoutes } from '../routes/http.js'
 import { getConf } from '../lib/conf.js'
-import { applyExtensions, getLoginExtension } from '../lib/extensions.js'
+import { applyExtensions, getLoginExtension, getSettingsLinks } from '../lib/extensions.js'
 import morgan from 'morgan'
 import {
   basePath,
@@ -27,6 +27,7 @@ export async function createApp () {
   const extensions = (await getConf()).extensions || []
   const loginExtension = getLoginExtension(extensions)
   const auth = createBrowserAuth(process.env, basePath, { loginExtension })
+  const settingsLinks = getSettingsLinks(extensions, process.env.ENABLE_AUTH)
   const app = express()
   // optional BASE_PATH sub-path, see ./base-path.js
   app.use(stripBasePath())
@@ -55,7 +56,7 @@ export async function createApp () {
   )
   app.set('x-powered-by', false)
 
-  httpRoutes(app, auth)
+  httpRoutes(app, auth, settingsLinks)
   wsRoutes(app, auth)
   // Widget stylesheets are applied in the renderer, so a widget's css has to
   // reach the browser: this is the web app's counterpart of the desktop

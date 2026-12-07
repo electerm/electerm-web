@@ -219,6 +219,12 @@ DISABLE_LOCAL_TERMINAL=1
 
 [登录扩展示例](https://github.com/electerm/electerm-web-login-mfa) 包含图片验证码、滑块拼图、邮件验证码和 TOTP 的安装与测试说明。各个钩子的参数和返回值见[英文接口文档](./README.md#login-extensions)。
 
+### 设置扩展
+
+受信任的服务端扩展可以向原生设置侧栏添加链接。启用 `ENABLE_AUTH` 并配置 `SERVER_PASS`，然后在 `config.js` 的扩展对象下添加 `settings` 数组。每个链接包含唯一的 `id`、支持多语言的 `title` 和以 `/` 开头的同源路由 `path`。Electerm 会按需为链接添加 `BASE_PATH`，并在新标签页打开它。
+
+扩展可以用任意前端技术构建独立页面，通过 `appExtend` 提供页面、资源和接口，并使用 `requireSession` 保护这些路由。构建产物使用相对资源路径即可适配子路径部署。完整接口和示例见[英文接口文档](./README.md#settings-extensions)。
+
 ## 许可证
 
 MIT
