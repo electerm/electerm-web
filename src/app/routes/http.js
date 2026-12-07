@@ -10,9 +10,8 @@ import { fileTransferRoutes } from './file-transfer.js'
 import { mountWidgetAssets } from '../widgets/client-assets.js'
 import { widgetUIRoutes } from './widget-ui.js'
 import { iconRoutes } from './icon.js'
-import { settingsExtensionRoutes } from './settings-extensions.js'
 
-export function httpRoutes (app, auth, settingsExtensions) {
+export function httpRoutes (app, auth, settingsLinks) {
   app.get('/', index)
   app.post('/api/login', auth.login)
   if (auth.challenge) app.post('/api/login/challenge', auth.challenge)
@@ -22,9 +21,7 @@ export function httpRoutes (app, auth, settingsExtensions) {
     })
   }
   app.post('/api/logout', auth.logout)
-  const settingsPages = Array.from(settingsExtensions.values(), ({ id, title }) => ({ id, title }))
-  app.get('/api/get-constants', auth.requireSession, (req, res) => getConstants(req, res, settingsPages))
-  settingsExtensionRoutes(app, auth.requireSession, settingsExtensions)
+  app.get('/api/get-constants', auth.requireSession, (req, res) => getConstants(req, res, settingsLinks))
   fileTransferRoutes(app, auth.requireSession)
   // downloaded bookmark icons, `<data dir>/icons`; an <img> is the client, so
   // no token — see the notes in the file

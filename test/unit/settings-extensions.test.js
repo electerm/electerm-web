@@ -4,43 +4,49 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { getSettingsExtensions } from '../../src/app/lib/extensions.js'
+import { getSettingsLinks } from '../../src/app/lib/extensions.js'
 
-const page = { id: 'status', title: { en: 'Status', zh: '状态' }, clientFile: join(tmpdir(), 'settings.mjs') }
+const link = { id: 'status', title: { en: 'Status', zh: '状态' }, path: '/status-settings/?view=overview#status' }
 
 test('validates settings registrations across configured extensions', () => {
   const legacy = { appExtend () {} }
-  assert.equal(getSettingsExtensions([legacy], false).size, 0)
-  assert.deepEqual(getSettingsExtensions([legacy, { settings: [page] }], true).get(page.id), page)
-  assert.throws(() => getSettingsExtensions([{ settings: [page] }], false), /ENABLE_AUTH/)
-  assert.throws(() => getSettingsExtensions([{ settings: [page] }, { settings: [page] }], true), /Duplicate settings extension ID/)
-  assert.throws(() => getSettingsExtensions([{ settings: page }], true), /must be an array/)
+  assert.deepEqual(getSettingsLinks([legacy], false), [])
+  assert.deepEqual(getSettingsLinks([legacy, { settings: [link] }], true), [link])
+  assert.throws(() => getSettingsLinks([{ settings: [link] }], false), /ENABLE_AUTH/)
+  assert.throws(() => getSettingsLinks([{ settings: [link] }, { settings: [link] }], true), /Duplicate settings extension ID/)
+  assert.throws(() => getSettingsLinks([{ settings: link }], true), /must be an array/)
   for (const invalid of [
     { id: '../status' },
     { title: {} },
     { title: { en: ' ' } },
-    { clientFile: './settings.mjs' },
-    { clientFile: 'https://example.test/settings.mjs' }
+    { path: './settings/' },
+    { path: 'https://example.test/settings/' },
+    { path: '//example.test/settings/' },
+    { path: '/\\example.test/settings/' },
+    { path: '/.//example.test/settings/' }
   ]) {
-    assert.throws(() => getSettingsExtensions([{ settings: [{ ...page, ...invalid }] }], true))
+    assert.throws(() => getSettingsLinks([{ settings: [{ ...link, ...invalid }] }], true))
   }
 })
 
-test('requires a live session for Settings metadata and the registered module under BASE_PATH', async t => {
+test('serves Settings links and extension-owned pages under BASE_PATH with a live session', async t => {
   const cwd = process.cwd()
   const dir = await mkdtemp(join(tmpdir(), 'electerm-settings-'))
   t.after(async () => {
     process.chdir(cwd)
     await rm(dir, { recursive: true, force: true })
   })
-  const clientFile = join(dir, 'settings.mjs')
-  const moduleText = 'export const createPage = () => () => null\n'
+  const html = '<!doctype html><title>Settings from the extension</title>'
   const password = 'settings-test-password'
   await Promise.all([
-    writeFile(clientFile, moduleText),
     writeFile(join(dir, 'package.json'), '{"type":"module"}'),
     writeFile(join(dir, 'config.js'), `
-      export const extensions = ${JSON.stringify([{ settings: [{ ...page, clientFile }] }])}
+      export const extensions = [{
+        settings: ${JSON.stringify([link])},
+        appExtend (app, requireSession) {
+          app.get('/status-settings/', requireSession, (req, res) => res.type('html').send(${JSON.stringify(html)}))
+        }
+      }]
       export class Db { findOne () { return null } }
     `)
   ])
@@ -59,15 +65,14 @@ test('requires a live session for Settings metadata and the registered module un
   t.after(() => new Promise(resolve => server.close(resolve)))
   await once(server, 'listening')
   const origin = 'http://127.0.0.1:' + server.address().port
-  const request = (path, options) => fetch(origin + '/electerm/api' + path, options)
-  const constants = '/get-constants'
-  const asset = '/settings-extensions/status'
-  for (const path of [constants, asset]) {
+  const request = (path, options) => fetch(origin + '/electerm' + path, options)
+  const constants = '/api/get-constants'
+  for (const path of [constants, link.path]) {
     const res = await request(path)
     assert.equal(res.status, 401)
     assert.equal(res.headers.get('cache-control'), 'no-store')
   }
-  const login = await request('/login', {
+  const login = await request('/api/login', {
     method: 'POST',
     headers: { origin, 'Content-Type': 'application/json' },
     body: JSON.stringify({ password })
@@ -77,14 +82,12 @@ test('requires a live session for Settings metadata and the registered module un
   const options = { headers: { cookie } }
   const metadata = await request(constants, options)
   assert.equal(metadata.headers.get('cache-control'), 'no-store')
-  assert.deepEqual((await metadata.json()).settingsExtensions, [{ id: page.id, title: page.title }])
-  const module = await request(asset, options)
-  assert.equal(module.status, 200)
-  assert.match(module.headers.get('content-type'), /javascript/)
-  assert.equal(module.headers.get('cache-control'), 'no-store')
-  assert.equal(await module.text(), moduleText)
-  assert.equal((await request('/settings-extensions/unknown', options)).status, 404)
-  assert.equal((await request('/logout', { method: 'POST', headers: { cookie, origin } })).status, 204)
+  assert.deepEqual((await metadata.json()).settingsLinks, [link])
+  const page = await request(link.path, options)
+  assert.equal(page.status, 200)
+  assert.match(page.headers.get('content-type'), /text\/html/)
+  assert.equal(await page.text(), html)
+  assert.equal((await request('/api/logout', { method: 'POST', headers: { cookie, origin } })).status, 204)
   assert.equal((await request(constants, options)).status, 401)
-  assert.equal((await request(asset, options)).status, 401)
+  assert.equal((await request(link.path, options)).status, 401)
 })

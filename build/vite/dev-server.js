@@ -119,17 +119,6 @@ async function handleIndex (req, res) {
   })
 }
 
-function redirect (req, res) {
-  const {
-    name
-  } = req.params
-  const mapper = {
-    electerm: '/src/client/entry-web/electerm.jsx',
-    worker: '/src/client/entry-web/worker.js'
-  }
-  res.redirect(mapper[name])
-}
-
 async function createServer () {
   const app = express()
 
@@ -175,10 +164,8 @@ async function createServer () {
   // express router (express.Router()), you should use router.use
   app.use(vite.middlewares)
   app.get(['/', '/index.html'], handleIndex)
-  app.listen(devPort, devHost, () => {
-    console.log('cwd:', cwd)
-    console.log(`server started at ${h || `http://${devHost}:${devPort}`}`)
-  })
+  app.get('/js/electerm.js', (req, res) => res.redirect(bp('/src/client/entry-web/electerm.jsx')))
+  app.get('/js/worker.js', (req, res) => res.redirect(bp('/src/client/entry-web/worker.js')))
   app.use(
     '/api/download',
     proxy(tar, {
@@ -218,13 +205,16 @@ async function createServer () {
       }
     })
   )
-  // Forward auth, constants and extension APIs with the browser's origin so
-  // module requests and appExtend handlers use the same session in dev.
-  app.use('/api', proxy(tar, {
+  // The backend also serves arbitrary appExtend routes, including standalone
+  // Settings pages and their assets, using the same session as the Vite app.
+  app.use(proxy(tar, {
     preserveHostHdr: true,
     proxyReqPathResolver: req => req.originalUrl
   }))
-  app.get('/:dir/:name.:ext', redirect)
+  app.listen(devPort, devHost, () => {
+    console.log('cwd:', cwd)
+    console.log(`server started at ${h || `http://${devHost}:${devPort}`}`)
+  })
 }
 
 createServer()
