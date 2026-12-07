@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import { cwd, version } from './common.js'
 import { resolve } from 'path'
 import def from './def.js'
+import settingsExtensions from './settings-extensions.js'
 
 function buildInput () {
   return {
@@ -18,6 +19,7 @@ export default defineConfig({
   base: './',
   plugins: [
     // commonjs(),
+    settingsExtensions(),
     react({ include: /\.(mdx|js|jsx|ts|tsx|mjs)$/ })
   ],
   define: def,

@@ -44,7 +44,7 @@ export function getEnv (key) {
   )
 }
 
-export async function getConstants (req, res) {
+export async function getConstants (req, res, settingsExtensions = []) {
   const config = await getConfig(true)
   const data = {
     osInfoData: (() => {
@@ -76,7 +76,8 @@ export async function getConstants (req, res) {
       )
     })(),
     versions: copy(process.versions),
-    transferKeys
+    transferKeys,
+    ...(settingsExtensions.length ? { settingsExtensions } : {})
   }
   res.send(
     data

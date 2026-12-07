@@ -219,6 +219,12 @@ DISABLE_LOCAL_TERMINAL=1
 
 [登录扩展示例](https://github.com/electerm/electerm-web-login-mfa) 包含图片验证码、滑块拼图、邮件验证码和 TOTP 的安装与测试说明。各个钩子的参数和返回值见[英文接口文档](./README.md#login-extensions)。
 
+### 设置扩展
+
+受信任的服务端扩展可以向原生设置侧栏添加页面。启用 `ENABLE_AUTH` 并配置 `SERVER_PASS`，然后在 `config.js` 的扩展对象下添加 `settings` 数组。每个页面包含唯一的 `id`、支持多语言的 `title` 和指向浏览器 ES 模块的绝对路径 `clientFile`。
+
+设置页的元数据和脚本都需要有效会话。用户打开页面时才会加载脚本。模块通过 `createPage({ React, antd })` 返回 React 组件，并复用 Electerm 的主题与语言。扩展可以通过 `appExtend` 注册后端路由，用 `requireSession` 保护接口，前端通过 `url('/api/…')` 处理 `BASE_PATH`。离开页面或关闭设置时，React 会卸载组件。完整接口和示例见[英文接口文档](./README.md#settings-extensions)。
+
 ## 许可证
 
 MIT

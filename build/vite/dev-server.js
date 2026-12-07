@@ -175,28 +175,10 @@ async function createServer () {
   // express router (express.Router()), you should use router.use
   app.use(vite.middlewares)
   app.get(['/', '/index.html'], handleIndex)
-  app.get('/:dir/:name.:ext', redirect)
   app.listen(devPort, devHost, () => {
     console.log('cwd:', cwd)
     console.log(`server started at ${h || `http://${devHost}:${devPort}`}`)
   })
-  app.use(
-    ['/api/login', '/api/logout'],
-    proxy(tar, {
-      preserveHostHdr: true,
-      proxyReqPathResolver: function (req) {
-        return req.originalUrl
-      }
-    })
-  )
-  app.use(
-    '/api/get-constants',
-    proxy(tar, {
-      proxyReqPathResolver: function (req) {
-        return req.originalUrl
-      }
-    })
-  )
   app.use(
     '/api/download',
     proxy(tar, {
@@ -236,6 +218,13 @@ async function createServer () {
       }
     })
   )
+  // Forward auth, constants and extension APIs with the browser's origin so
+  // module requests and appExtend handlers use the same session in dev.
+  app.use('/api', proxy(tar, {
+    preserveHostHdr: true,
+    proxyReqPathResolver: req => req.originalUrl
+  }))
+  app.get('/:dir/:name.:ext', redirect)
 }
 
 createServer()

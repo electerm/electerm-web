@@ -231,6 +231,53 @@ The hooks may be async. The host allows one verification at a time per peer addr
 
 The [self-hosted login example](https://github.com/electerm/electerm-web-login-mfa) includes installation instructions and tests for image and slider CAPTCHA, email codes and TOTP.
 
+### Settings extensions
+
+A trusted server extension can add pages to the native Settings sidebar. Set `ENABLE_AUTH` and `SERVER_PASS`, then register each page in the `settings` array of an extension in `config.js`. The extension can also provide `login` and `appExtend` hooks.
+
+```js
+import { fileURLToPath } from 'node:url'
+
+export const extensions = [{
+  settings: [{
+    id: 'service-status',
+    title: { en: 'Service status', zh: '服务状态' },
+    clientFile: fileURLToPath(new URL('./service-status.mjs', import.meta.url))
+  }],
+  appExtend (app, requireSession) {
+    app.get('/api/service-status', requireSession, (req, res) => res.json({ ready: true }))
+  }
+}]
+```
+
+- `id` must be unique across all registered pages. Use lowercase letters, digits and hyphens, such as `service-status`.
+- `title` can be a string or a map of locale identifiers to strings. Electerm tries the configured locale, its language, `en`, `en_us`, then the first translation. Locale keys such as `zh-CN` and `zh_cn` are equivalent.
+- `clientFile` is the absolute path to a single browser ES module. Keep it outside public static directories and bundle any extra client code into that module. Electerm sends the page metadata with the signed-in app's configuration and requests the module when the user opens the page. Both responses require a valid session.
+
+The module exports a synchronous `createPage({ React, antd })` factory that returns a React function or class component. Use the supplied React for hooks and elements. The `antd` object provides `Alert`, `Button`, `Card`, `Checkbox`, `Divider`, `Form`, `Input`, `InputNumber`, `Modal`, `Radio`, `Select`, `Space`, `Spin`, `Switch`, `Table`, `Tag`, `Typography` and `theme`. These controls inherit Electerm's active theme and component locale.
+
+```js
+export function createPage ({ React, antd }) {
+  return function ServiceStatus ({ lang, url }) {
+    const [ready, setReady] = React.useState(null)
+    React.useEffect(() => {
+      const controller = new AbortController()
+      fetch(url('/api/service-status'), { signal: controller.signal })
+        .then(res => res.ok ? res.json() : { ready: false })
+        .then(data => setReady(data.ready))
+        .catch(() => { if (!controller.signal.aborted) setReady(false) })
+      return () => controller.abort()
+    }, [url])
+    const label = lang.startsWith('zh')
+      ? (ready ? '服务已就绪' : '服务不可用')
+      : (ready ? 'Service is ready' : 'Service is unavailable')
+    return ready === null ? React.createElement(antd.Spin) : React.createElement(antd.Tag, null, label)
+  }
+}
+```
+
+The component receives `{ id, title, lang, theme, url }`. `title` is localized, `lang` is Electerm's locale ID, and `theme` contains the active Ant Design tokens. Use `url('/api/…')` to include `BASE_PATH` in requests to `appExtend` endpoints. Protect those endpoints with `requireSession` and keep secrets on the server. The page unmounts when the user leaves it or closes Settings. Use effect cleanup for subscriptions, timers and in-flight requests.
+
 ## License
 
 MIT
