@@ -5,16 +5,38 @@ import axios from 'axios'
 import { pipeline } from 'stream/promises'
 import zlib from 'zlib'
 
-const npmRegistry = (process.env.NPM_REGISTRY || 'https://registry.npmjs.org').replace(/\/$/, '')
+const DEFAULT_NPM_REGISTRY = 'https://registry.npmjs.org'
+const DEFAULT_NPM_TIMEOUT_MS = 30000
+
+// Read on every call rather than at module load, so a test can point the
+// registry at a local server after this module has been imported.
+const npmRegistry = () =>
+  (process.env.NPM_REGISTRY || DEFAULT_NPM_REGISTRY).replace(/\/$/, '')
+
+// Without a timeout a stalled registry leaves every caller of downloadPackage
+// (customRequire) waiting forever. NPM_TIMEOUT_MS lets tests shorten it.
+const npmTimeoutMs = () => {
+  const ms = Number(process.env.NPM_TIMEOUT_MS)
+  return Number.isFinite(ms) && ms > 0 ? ms : DEFAULT_NPM_TIMEOUT_MS
+}
 
 async function fetchManifest (packageName) {
   const encoded = packageName.replace('/', '%2f')
-  const { data } = await axios.get(`${npmRegistry}/${encoded}/latest`)
-  return data
+  try {
+    const { data } = await axios.get(`${npmRegistry()}/${encoded}/latest`, {
+      timeout: npmTimeoutMs()
+    })
+    return data
+  } catch (err) {
+    throw new Error(`Failed to fetch ${packageName} manifest: ${err.message}`, { cause: err })
+  }
 }
 
 async function extractTarball (tarballUrl, destDir) {
-  const { data: stream } = await axios.get(tarballUrl, { responseType: 'stream' })
+  const { data: stream } = await axios.get(tarballUrl, {
+    responseType: 'stream',
+    timeout: npmTimeoutMs()
+  })
   fs.mkdirSync(destDir, { recursive: true })
   try {
     await pipeline(
@@ -23,8 +45,11 @@ async function extractTarball (tarballUrl, destDir) {
       tar.extract({ cwd: destDir, strip: 1 })
     )
   } catch (err) {
+    // downloadPackage treats an existing package directory as installed, so a
+    // half-extracted one would keep customRequire broken until it is removed
+    // by hand.
     fs.rmSync(destDir, { recursive: true, force: true })
-    throw err
+    throw new Error(`Failed to download ${tarballUrl}: ${err.message}`, { cause: err })
   }
 }
 
@@ -33,7 +58,7 @@ function isPackageInstalled (packageDir) {
 }
 
 async function installPackage (packageName, targetFolder, visited = new Set()) {
-  const cacheKey = `${packageName}@${npmRegistry}`
+  const cacheKey = `${packageName}@${npmRegistry()}`
   if (visited.has(cacheKey)) {
     return
   }

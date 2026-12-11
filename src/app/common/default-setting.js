@@ -84,6 +84,7 @@ export default {
   autoDistributeTabsWhenLayoutChange: false,
   disableShortcutBar: false,
   onlyShowTitleInTab: false,
+  useTerminalControlledTitle: false,
   disableConfirmForLargeClipboardContent: false,
   doubleClickToOpenBookmark: false,
   leftSideBarIcons: [

@@ -8,6 +8,8 @@ import log from '../common/log.js'
 import * as tar from 'tar'
 import { Transfer as Ssh2ScpTransfer } from 'ssh2-scp/transfer'
 import { FolderTransfer } from 'ssh2-scp/folder-transfer'
+import { createSessionChannels } from './session-ssh/session-channels.js'
+import { SftpFolderDownload } from './sftp-folder-download.js'
 import iconv from 'iconv-lite'
 
 const defaultChunkSize = 32 * 1024
@@ -49,6 +51,7 @@ export class Transfer {
     this.mode = options.mode
     this.encode = encode
     this.onData = _.throttle((count) => {
+      if (this.onDestroy || this.folderFinished) return
       ws.s({
         id: 'transfer:data:' + id,
         data: count
@@ -101,8 +104,8 @@ export class Transfer {
       }
     }
 
-    if (this.shouldUseFolderTransfer(type)) {
-      return this.ssh2ScpFolderTransfer(type)
+    if (this.isDirectory && this.conn) {
+      return this.transferFolder(type)
     }
     if (this.shouldUseSsh2ScpTransfer()) {
       return this.ssh2ScpTransfer(type)
@@ -110,42 +113,66 @@ export class Transfer {
     this.fastXfer(type)
   }
 
-  shouldUseFolderTransfer = (type) => {
-    return this.isDirectory &&
-      this.conn
-  }
-
-  ssh2ScpFolderTransfer = async (type) => {
+  transferFolder = async (type) => {
+    const remotePath = type === 'download' ? this.srcPath : this.dstPath
+    const localPath = type === 'download' ? this.dstPath : this.srcPath
+    const onProgress = (transferred, total) => this.onData({ transferred, total })
+    const channels = createSessionChannels(this.conn)
+    this.folderChannels = channels
+    let retryError
+    // A refused platform probe can be followed by a channel-open error from
+    // the second probe. Record the negotiation result at the ssh2 callback.
+    const session = {
+      exec: (command, callback) => {
+        // ssh2-scp has no option to dereference links when creating a download archive.
+        const remoteCommand = command.replace(
+          /^(tar |powershell -NoProfile -Command "& \{ tar )-cf - -C /,
+          '$1-chf - -C '
+        )
+        return channels.client.exec(remoteCommand, (err, channel) => {
+          // ssh2 puts the numeric SSH_MSG_CHANNEL_OPEN_FAILURE reason on an
+          // error from the peer. A transport error has no such reason.
+          const channelOpenRejected = Number.isInteger(err?.reason) && err.message.startsWith('(SSH) Channel open failure:')
+          retryError = err?.message === 'Unable to exec' || (retryError && channelOpenRejected) ? err : undefined
+          callback(err, channel)
+        })
+      }
+    }
+    const folderOpts = { type, remotePath, localPath, chunkSize: this.chunkSize, onProgress }
+    const warnings = []
+    let retryOverSftp = false
     try {
-      const remotePath = type === 'download' ? this.srcPath : this.dstPath
-      const localPath = type === 'download' ? this.dstPath : this.srcPath
-      const folderOpts = {
-        type,
-        remotePath,
-        localPath,
-        chunkSize: this.chunkSize,
-        onProgress: (transferred, total) => {
-          this.onData({
-            transferred,
-            total
-          })
+      try {
+        if (this.encode !== 'utf8') {
+          folderOpts.iconv = iconv
+          folderOpts.encoding = this.encode
         }
+        this.activeTransfer = new FolderTransfer(session, tar, folderOpts)
+        await this.activeTransfer.startTransfer()
+      } catch (err) {
+        if (this.onDestroy) return
+        if (err !== retryError || type !== 'download' || this.sftp?.isSshFsFallback ||
+            !this.sftp?.readable || this.sftp.outgoing?.state !== 'open') throw err
+        retryOverSftp = true
+      } finally {
+        channels.close()
+        this.folderChannels = null
       }
-      if (this.encode !== 'utf8') {
-        folderOpts.iconv = iconv
-        folderOpts.encoding = this.encode
+
+      if (retryOverSftp && !this.onDestroy) {
+        this.activeTransfer = new SftpFolderDownload(this.sftp, {
+          ...folderOpts,
+          onWarning: warning => warnings.push(warning)
+        })
+        if (this.pausing) this.activeTransfer.pause()
+        await this.activeTransfer.startTransfer()
       }
-      this.scpTransfer = new FolderTransfer(this.conn, tar, folderOpts)
-      await this.scpTransfer.startTransfer()
-      const state = this.scpTransfer.getState
-        ? this.scpTransfer.getState()
-        : {}
-      this.onEnd({
-        transferred: state.transferred,
-        size: state.total
-      })
-    } catch (err) {
-      this.onError(err)
+      if (!this.onDestroy) {
+        const { transferred, total } = this.activeTransfer.getState()
+        this.onEnd({ transferred, size: total, ...(warnings.length && { warnings }) })
+      }
+    } finally {
+      this.folderFinished = true
     }
   }
 
@@ -155,7 +182,7 @@ export class Transfer {
       const remotePath = type === 'download' ? this.srcPath : this.dstPath
       const localPath = type === 'download' ? this.dstPath : this.srcPath
 
-      this.scpTransfer = new Ssh2ScpTransfer(sshFs, {
+      this.activeTransfer = new Ssh2ScpTransfer(sshFs, {
         type,
         remotePath,
         localPath,
@@ -164,7 +191,7 @@ export class Transfer {
           this.onData(transferred)
         }
       })
-      await this.scpTransfer.startTransfer()
+      await this.activeTransfer.startTransfer()
       this.onEnd()
     } catch (err) {
       this.onError(err)
@@ -450,12 +477,12 @@ export class Transfer {
 
   pause = () => {
     this.pausing = true
-    this.scpTransfer && this.scpTransfer.pause && this.scpTransfer.pause()
+    this.activeTransfer?.pause?.()
   }
 
   resume = () => {
     this.pausing = false
-    this.scpTransfer && this.scpTransfer.resume && this.scpTransfer.resume()
+    this.activeTransfer?.resume?.()
   }
 
   kill = () => {
@@ -478,7 +505,8 @@ export class Transfer {
   destroy = () => {
     if (this.onDestroy) return
     this.onDestroy = true
-    this.scpTransfer && this.scpTransfer.destroy && this.scpTransfer.destroy()
+    this.folderChannels?.close()
+    this.activeTransfer?.destroy?.()
     setTimeout(this.kill, 200)
     if (this.ws) {
       this.ws.close()
