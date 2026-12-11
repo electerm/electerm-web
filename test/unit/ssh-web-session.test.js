@@ -47,6 +47,7 @@ test('the web client can manage a live SSH tunnel and receives final output befo
   t.after(() => rm(home, { recursive: true, force: true }))
 
   const shells = []
+  let execBanner = ''
   let connections = 0
   let disconnected
   const key = ssh2.utils.generateKeyPairSync('ed25519')
@@ -61,6 +62,15 @@ test('the web client can manage a live SSH tunnel and receives final output befo
       const session = accept()
       session.on('pty', accept => accept())
       session.on('shell', accept => { shells.push(accept()) })
+      // Model a gateway that leaves the subsystem request unanswered.
+      session.on('sftp', () => {})
+      session.on('exec', (accept, reject, { command }) => {
+        if (command !== 'echo electerm-sftp-check') return reject()
+        const stream = accept()
+        stream.write(execBanner + 'electerm-sftp-check\n')
+        stream.exit(0)
+        stream.end()
+      })
     })
     client.on('tcpip', accept => {
       const channel = accept()
@@ -114,6 +124,9 @@ test('the web client can manage a live SSH tunnel and receives final output befo
 
   const { supported, defaults } = await request({ action: 'ssh-algorithms' })
   assert.ok(defaults.kex.every(name => supported.kex.includes(name)))
+  const hybrid = ['mlkem768x25519-sha256', 'sntrup761x25519-sha512', 'sntrup761x25519-sha512@openssh.com']
+    .filter(name => supported.kex.includes(name))
+  assert.deepEqual(defaults.kex.slice(0, hybrid.length), hybrid)
   assert.ok(supported.serverHostKey.includes('ssh-ed25519'))
 
   const encodings = await request({ action: 'supported-encodings', labels: ['utf8', 'gbk', 'unknown-encoding', null] })
@@ -137,6 +150,28 @@ test('the web client can manage a live SSH tunnel and receives final output befo
   assert.ok(promptId)
   assert.equal(acceptedPasswordPrompt, promptId)
   const connectionsAfterLogin = connections
+  await t.test('a stalled file panel can fall back only with clean exec output', async () => {
+    for (const [id, banner] of [['noisy-files', 'welcome\n'], ['clean-files', '']]) {
+      execBanner = banner
+      const files = connect('/sftp/' + id)
+      await once(files, 'open')
+      files.send(JSON.stringify({ action: 'sftp-new', id, terminalId: pid }))
+      const reply = once(files, 'message')
+      files.send(JSON.stringify({
+        action: 'sftp-func',
+        id,
+        uid: 'open',
+        func: 'connect',
+        args: [{ terminalId: pid, readyTimeout: 300 }]
+      }))
+      const result = JSON.parse((await reply)[0])
+      if (banner) assert.match(result.error.message, /SFTP handshake timed out/)
+      else assert.equal(result.data, 'ok')
+      const closed = once(files, 'close')
+      files.close()
+      await closed
+    }
+  })
   const manage = (command, args) => request({ action: 'manage-ssh-tunnel', pid, request: { command, ...args } })
   const port = await tryBind(0)
   const tunnel = { sshTunnel: 'forwardLocalToRemote', sshTunnelLocalPort: String(port), sshTunnelRemotePort: 80 }
