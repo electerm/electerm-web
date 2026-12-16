@@ -3,7 +3,7 @@
  */
 
 import * as constants from '../common/runtime-constants.js'
-import { transferKeys } from '../server/transfer.js'
+import { transferKeys } from '../common/constants.js'
 import fs from 'fs'
 import os from 'os'
 import _ from 'lodash'

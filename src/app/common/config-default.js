@@ -16,6 +16,7 @@ export default {
   zoom: 1,
   debug: false,
   theme: 'default',
+  favoriteThemeIds: [],
   // No `language` default on purpose. A missing `language` is the signal the
   // client uses to ask the browser (navigator.languages) and write the answer
   // back with the rest of the config -- see web-components/web-api.js. A

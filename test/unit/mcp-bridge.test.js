@@ -3,6 +3,13 @@ import { EventEmitter } from 'node:events'
 import { test } from 'node:test'
 import globalState from '../../src/app/server/global-state.js'
 import { ElectermMCPServer } from '../../src/app/widgets/widget-mcp-server.js'
+import dangerousFields from '../../src/app/common/dangerous-session-fields.js'
+import { DANGEROUS_SESSION_FIELDS } from '../../src/client/electerm-react/common/parse-quick-connect.js'
+
+test('MCP and Quick Connect both exclude watchers from untrusted session options', () => {
+  assert.ok(dangerousFields.includes('watchers'))
+  assert.deepEqual(dangerousFields, DANGEROUS_SESSION_FIELDS)
+})
 
 function connectPage (t) {
   const ws = new EventEmitter()
@@ -41,6 +48,34 @@ test('MCP calls follow connected pages and in-flight replies stay with their sen
   assert.equal(globalState.getCommonWs(), first)
   first.emit('close')
   await assert.rejects(listTabs(), /No Electerm page connected/)
+})
+
+test('Zmodem validates the prepared command and stays on its original browser page', async t => {
+  const server = new ElectermMCPServer({ commandWhitelist: '^sz ', autoConfirmTransfers: true })
+  const page = connectPage(t)
+  const reply = result => server.onMcpResponse(page, { requestId: page.request.requestId, result })
+  const denied = server.runZmodem('upload', { files: ['one'] })
+  reply({ tabId: 'a', command: 'rz' })
+  assert.equal((await denied).isError, true)
+  assert.equal(page.request.data.toolName, 'prepare_zmodem')
+
+  const args = { remoteFiles: ['two words'], saveFolder: '/downloads' }
+  const download = server.runZmodem('download', args)
+  assert.deepEqual(page.request.data.args, { ...args, direction: 'download' })
+  const second = connectPage(t)
+  const command = "sz 'two words'"
+  reply({ tabId: 'b', command })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(second.request, undefined)
+  const { toolName, args: approved, transferPolicy } = page.request.data
+  assert.equal(toolName, 'zmodem_download')
+  assert.deepEqual(approved, { ...args, tabId: 'b' })
+  assert.equal(transferPolicy.approvedCommand, command)
+  assert.ok(transferPolicy.expiresAt > Date.now())
+  assert.equal(transferPolicy.strict, true)
+  assert.equal(transferPolicy.autoConfirm, true)
+  reply({ success: true })
+  assert.deepEqual(JSON.parse((await download).content[0].text), { success: true })
 })
 
 test('the MCP widget advertises its listening URL and closes an active SSE stream', { timeout: 5000 }, async t => {

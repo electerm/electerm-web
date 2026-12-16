@@ -4,9 +4,13 @@
 
 export const userConfigId = 'userConfig'
 
+export const transferKeys = ['pause', 'resume', 'destroy']
+
 export const instSftpKeys = [
   'connect',
   'list',
+  'listPage',
+  'acceptDirectory',
   'download',
   'upload',
   'mkdir',

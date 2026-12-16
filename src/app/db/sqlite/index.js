@@ -66,11 +66,21 @@ export async function dbAction (dbName, op, ...args) {
   } else if (op === 'insert') {
     const inserts = Array.isArray(args[0]) ? args[0] : [args[0]]
     const inserted = []
-    for (const doc of inserts) {
-      const { _id, data } = toRow(doc)
-      const stmt = db.prepare(`INSERT OR REPLACE INTO \`${dbName}\` (_id, data) VALUES (?, ?)`)
-      stmt.run(_id, data)
-      inserted.push({ ...doc, _id })
+    const stmt = db.prepare(`INSERT OR REPLACE INTO \`${dbName}\` (_id, data) VALUES (?, ?)`)
+    // SQLite writes synchronously. Commit a batch once instead
+    // of waiting for a separate disk flush for every imported bookmark.
+    const batch = inserts.length > 1
+    if (batch) db.exec('BEGIN')
+    try {
+      for (const doc of inserts) {
+        const { _id, data } = toRow(doc)
+        stmt.run(_id, data)
+        inserted.push({ ...doc, _id })
+      }
+      if (batch) db.exec('COMMIT')
+    } catch (err) {
+      if (batch && db.isTransaction !== false) db.exec('ROLLBACK')
+      throw err
     }
     return Array.isArray(args[0]) ? inserted : inserted[0]
   } else if (op === 'remove') {
@@ -107,6 +117,10 @@ export async function dbAction (dbName, op, ...args) {
 export function createDb () {
   return {
     tables,
-    dbAction
+    dbAction,
+    close () {
+      mainDb.close()
+      dataDb.close()
+    }
   }
 }

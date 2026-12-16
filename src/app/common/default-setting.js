@@ -78,6 +78,7 @@ export default {
   showCmdSuggestions: false,
   restoreTerminalSessionOnReload: false,
   startDirectoryLocal: '',
+  terminalDownloadDirectory: '',
   autoReconnectTerminal: false,
   dragDropBehavior: 'ask',
   switchTabOnHover: false,

@@ -10,9 +10,11 @@ const tmpDbDir = fs.mkdtempSync(resolve(os.tmpdir(), 'electerm-db-sqlite-test-')
 process.env.DB_PATH = tmpDbDir
 process.env.DB_TYPE = 'sqlite'
 
-const { dbAction, getTables, loadDb } = await import('../../src/app/db/index.js')
+const { dbAction, getDb, getTables, loadDb } = await import('../../src/app/db/index.js')
 
-after(() => {
+after(async () => {
+  const db = await getDb()
+  db.close()
   fs.rmSync(tmpDbDir, { recursive: true, force: true })
 })
 
@@ -56,4 +58,16 @@ test('a concurrent legacy settings save preserves the migrated AI selection', as
   assert.deepEqual(await dbAction('data', 'findOne', key), {
     ...key, activeAIConfigId: 'profile', fontSize: 18, scrollback: 500
   })
+})
+
+test('sqlite rolls back the entire bookmark batch on serialization failure', async () => {
+  const original = { _id: 'batch-a', title: 'original' }
+  const batch = [{ _id: 'batch-a', title: 'edited' }, { _id: 'batch-b', title: 'added' }]
+  await dbAction('bookmarks', 'insert', original)
+  await assert.rejects(dbAction('bookmarks', 'insert', [
+    ...batch, { _id: 'bad', port: 22n }
+  ]), TypeError)
+  assert.deepEqual(await dbAction('bookmarks', 'findOne', { _id: 'batch-a' }), original)
+  assert.equal(await dbAction('bookmarks', 'findOne', { _id: 'batch-b' }), null)
+  assert.deepEqual(await dbAction('bookmarks', 'insert', batch), batch)
 })

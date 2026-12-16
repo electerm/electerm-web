@@ -150,6 +150,7 @@ export const AIchatWithTools = async (messages, model, baseURL, path, apiKey, pr
     const fmt = detectFormat(path, format)
     const client = await createAIClient(baseURL, apiKey, proxy, authHeaderName, headersForFormat(fmt))
     const requestData = buildRequest(fmt, {
+      baseURL,
       model,
       messages: await resolveChatImages(messages),
       tools,
@@ -218,6 +219,7 @@ export const AIchat = async (
     ]
 
     const requestData = buildRequest(fmt, {
+      baseURL,
       model,
       messages: await resolveChatImages(requestMessages),
       stream: useStream

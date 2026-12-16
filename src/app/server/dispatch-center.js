@@ -5,21 +5,14 @@
 
 import { clientAssetEvents } from '../widgets/load-widget.js'
 import iconv from 'iconv-lite'
-import { Sftp } from './session-sftp.js'
-import { Ftp } from './session-ftp.js'
-import { instSftpKeys } from '../common/constants.js'
+import { instSftpKeys, transferKeys } from '../common/constants.js'
 import {
   sftp,
   transfer,
   onDestroySftp,
   onDestroyTransfer
 } from './remote-common.js'
-import { Transfer, transferKeys } from './transfer.js'
-import { FtpTransfer } from './ftp-transfer.js'
-import fs from './fs.js'
 import log from '../common/log.js'
-import fetch from './fetch.js'
-import sync from './sync.js'
 import { runSync } from '../lib/run-sync.js'
 import {
   createTerm,
@@ -34,7 +27,6 @@ import {
   startTerminalLogFile
 } from './terminal-api.js'
 import globalState from './global-state.js'
-import { algorithmChoices } from './ssh2-supported.js'
 
 /**
  * add ws.s function
@@ -68,11 +60,14 @@ const wsDec = (ws) => {
 }
 
 const commonHandlers = new Map(Object.entries({
-  fetch,
-  sync,
-  fs,
+  fetch: async (ws, msg) => (await import('./fetch.js')).default(ws, msg),
+  sync: async (ws, msg) => (await import('./sync.js')).default(ws, msg),
+  fs: async (ws, msg) => (await import('./fs.js')).default(ws, msg),
   runSync,
-  'ssh-algorithms': (ws, { id }) => ws.s({ id, data: algorithmChoices() }),
+  'ssh-algorithms': async (ws, { id }) => {
+    const { algorithmChoices } = await import('./ssh2-supported.js')
+    ws.s({ id, data: algorithmChoices() })
+  },
   'supported-encodings': (ws, { id, labels }) => {
     const data = labels.filter(label => typeof label === 'string' && iconv.encodingExists(label))
     ws.s({ id, data })
@@ -91,6 +86,35 @@ const commonHandlers = new Map(Object.entries({
   'exec-cmd': execCmd
 }))
 
+async function loadFileSession ({ type }) {
+  return type === 'ftp'
+    ? (await import('./session-ftp.js')).Ftp
+    : (await import('./session-sftp.js')).Sftp
+}
+
+async function loadTransfer ({ isFtp }) {
+  return isFtp
+    ? (await import('./ftp-transfer.js')).FtpTransfer
+    : (await import('./transfer.js')).Transfer
+}
+
+// The browser sends connect immediately after sftp-new. Await the same
+// import for each message so that a following command cannot overtake setup.
+function onFileMessage (ws, load, handle) {
+  let loading
+  ws.on('message', async message => {
+    try {
+      const msg = JSON.parse(message)
+      loading ||= load(msg)
+      const Cls = await loading
+      if (ws.readyState === 1) handle(msg, Cls)
+    } catch (err) {
+      log.error(err)
+      ws.close(1011, 'File session failed')
+    }
+  })
+}
+
 export function initWs (app) {
   // sftp function
   app.ws('/sftp/:id', (ws, req) => {
@@ -99,15 +123,13 @@ export function initWs (app) {
     ws.on('close', () => {
       onDestroySftp(id)
     })
-    ws.on('message', (message) => {
-      const msg = JSON.parse(message)
+    onFileMessage(ws, loadFileSession, (msg, FileSession) => {
       const { action } = msg
 
       if (action === 'sftp-new') {
         const { id, terminalId, type } = msg
         globalState.getSession(terminalId)?.trackFileSocket?.(ws)
-        const Cls = type === 'ftp' ? Ftp : Sftp
-        sftp(id, new Cls({
+        sftp(id, new FileSession({
           uid: id,
           terminalId,
           type
@@ -160,8 +182,7 @@ export function initWs (app) {
     ws.on('close', () => {
       onDestroyTransfer(id, sftpId)
     })
-    ws.on('message', (message) => {
-      const msg = JSON.parse(message)
+    onFileMessage(ws, loadTransfer, (msg, Transfer) => {
       const { action } = msg
 
       if (action === 'transfer-new') {
@@ -172,14 +193,14 @@ export function initWs (app) {
         const encode = session.initOptions?.encode || 'utf8'
         const opts = Object.assign({}, msg, {
           sftp: session.sftp,
+          fileSession: isFtp || session.isSshFsFallback ? null : session,
           conn: session.client,
           ftpSession: isFtp ? session : null,
           sftpId,
           ws,
           encode
         })
-        const Cls = isFtp ? FtpTransfer : Transfer
-        transfer(id, sftpId, new Cls(opts))
+        transfer(id, sftpId, new Transfer(opts))
       } else if (action === 'transfer-func') {
         const { id, func, args, sftpId } = msg
         if (func === 'destroy') {

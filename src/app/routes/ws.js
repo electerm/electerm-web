@@ -86,6 +86,7 @@ export function wsRoutes (app, auth) {
     // Tabs reuse their pid on reconnect. Transfers belong to this attachment.
     const transferId = uid()
     const dataBuffer = []
+    let bufferedBytes = 0
     let sendTimeout = null
     // Time of the last actual flush. Lets a chunk arriving after an idle gap
     // (keystroke echo, command result) skip the coalescing delay entirely,
@@ -121,7 +122,9 @@ export function wsRoutes (app, auth) {
         return
       }
       lastFlushTime = Date.now()
-      const combinedData = Buffer.concat(dataBuffer.splice(0).map(d => Buffer.isBuffer(d) ? d : Buffer.from(d)))
+      const combinedData = Buffer.concat(dataBuffer, bufferedBytes)
+      dataBuffer.length = 0
+      bufferedBytes = 0
 
       // Write to log (keep this)
       term.writeLog(combinedData)
@@ -232,6 +235,7 @@ export function wsRoutes (app, auth) {
 
       // Buffer incoming data instead of sending immediately for normal text workload
       dataBuffer.push(chunk)
+      bufferedBytes += chunk.length
 
       // Idle fast path: if nothing has been flushed within the coalescing
       // window, this is the start of a new burst (or a lone interactive
@@ -311,7 +315,13 @@ export function wsRoutes (app, auth) {
       } catch (_) {}
     }
 
-    const onClose = () => closeSocket(true)
+    const onClose = () => {
+      // SSH stdout and stderr close separately. Let the other stream finish
+      // delivering queued bytes unless the browser has already disconnected.
+      if (term.sharedTransport && ws.readyState === 1 &&
+          term.outputStreams.some(stream => stream?.readableLength && !stream.destroyed)) return
+      closeSocket(true)
+    }
     function closeSocket (endSession) {
       if (onCloseCalled) return
       onCloseCalled = true
@@ -381,6 +391,11 @@ export function wsRoutes (app, auth) {
             }
             if (parsed.action === 'serial-event') {
               if (typeof term.serialEvent === 'function') {
+                // Flush pending bytes before switching the client and log decoders.
+                if (parsed.cmd === 'encoding' && dataBuffer.length) {
+                  clearTimeout(sendTimeout)
+                  flushBufferedData()
+                }
                 term.serialEvent(parsed, ws)
                   .catch(err => log.error('serial-event', err))
               }

@@ -1,30 +1,14 @@
-/**
- * serial port lib
- */
+// Allowlisted functions exposed to the browser via the common socket.
 import log from '../common/log.js'
-import { listItermThemes } from '../lib/iterm-theme.js'
-import { listSerialPorts } from '../lib/serial-port.js'
 import { dbAction as databaseAction } from './db.js'
 import { withChatFiles } from './ai-chat-files.js'
 import { tables } from '../db/common.js'
 import { createLoadInitData } from './init-data.js'
 import { encryptAsync, decryptAsync } from '../lib/enc.js'
-import { loadFontList } from './font-list.js'
-import { loadSshConfig } from './ssh-config.js'
 import { saveUserConfig } from './user-config.js'
 import { checkDbUpgrade, doUpgrade, ensureDbInit } from '../upgrade/index.js'
-import { watchFile, unwatchFile } from './watch-file.js'
-import lookup from './lookup.js'
 import { init } from './init.js'
 import { showItemInFolder } from './show-item-in-folder.js'
-import {
-  AIchat,
-  AIchatWithTools,
-  AIlistModels,
-  getStreamContent,
-  stopStream,
-  abortAIRequest
-} from './ai.js'
 import {
   listWidgets,
   listWidgetInstances,
@@ -41,7 +25,6 @@ import {
 } from '../widgets/load-widget.js'
 import globalState from './global-state.js'
 import { getEnv } from './get-constants.js'
-import { checkHost } from './check-host.js'
 
 // The startup read is the renderer's first db call: a brand new db has to be
 // seeded before the tables are read, or the store stays empty for the session
@@ -49,33 +32,39 @@ import { checkHost } from './check-host.js'
 const { dbAction, saveAIChatImageTurn } = withChatFiles(databaseAction)
 const loadInitData = createLoadInitData(dbAction, tables, ensureDbInit)
 
+// The export names and module paths are fixed here, never supplied by a client.
+function lazy (load, name) {
+  return async (...args) => (await load())[name](...args)
+}
+
+const loadAI = () => import('./ai.js')
 const globs = {
-  AIchat,
-  AIchatWithTools,
-  AIlistModels,
-  getStreamContent,
-  stopStream,
-  abortAIRequest,
+  AIchat: lazy(loadAI, 'AIchat'),
+  AIchatWithTools: lazy(loadAI, 'AIchatWithTools'),
+  AIlistModels: lazy(loadAI, 'AIlistModels'),
+  getStreamContent: lazy(loadAI, 'getStreamContent'),
+  stopStream: lazy(loadAI, 'stopStream'),
+  abortAIRequest: lazy(loadAI, 'abortAIRequest'),
   encryptAsync,
   decryptAsync,
   showItemInFolder,
   dbAction,
   loadInitData,
   saveAIChatImageTurn,
-  lookup,
-  watchFile,
-  unwatchFile,
-  listSerialPorts,
+  lookup: lazy(() => import('./lookup.js'), 'default'),
+  watchFile: lazy(() => import('./watch-file.js'), 'watchFile'),
+  unwatchFile: lazy(() => import('./watch-file.js'), 'unwatchFile'),
+  listSerialPorts: async () => (await import('./serial-port.js')).listSerialPorts(),
   checkDbUpgrade,
   doUpgrade,
-  loadSshConfig: () => loadSshConfig(),
-  listItermThemes,
+  loadSshConfig: async () => (await import('./ssh-config.js')).loadSshConfig(),
+  listItermThemes: async () => (await import('./iterm-theme.js')).listItermThemes(),
   init,
   initCommandLine: () => Promise.resolve(0),
   getInitTime: () => {
     return globalState.get('initTime')
   },
-  loadFontList,
+  loadFontList: async () => (await import('./font-list.js')).loadFontList(),
   saveUserConfig,
   registerDeepLink: () => Promise.resolve(1),
   setWindowSize: () => Promise.resolve(1),
@@ -113,7 +102,7 @@ const globs = {
   // desktop app can receive one, so there is never anything pending here
   getPendingVvFile: () => Promise.resolve(null),
   // is a host reachable, asked before an rdp/vnc connect
-  checkHost,
+  checkHost: lazy(() => import('./check-host.js'), 'checkHost'),
   getEnv: () => Promise.resolve(getEnv())
 }
 

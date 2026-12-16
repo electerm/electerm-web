@@ -1,12 +1,15 @@
 /**
  * Optimized Trzsz protocol handler for server-side terminal sessions
  */
+import { createRequire } from 'node:module'
 import fs from 'fs'
 import { open } from 'fs/promises'
 import path from 'path'
 import log from '../common/log.js'
 import sanitizeFilename from '../common/sanitize-filename.js'
-import { TrzszTransfer } from 'trzsz2'
+
+// Protocol detection consumes the first packet synchronously.
+const cjsRequire = createRequire(import.meta.url)
 
 const TRZSZ_STATE = {
   IDLE: 'idle',
@@ -361,6 +364,7 @@ class TrzszSession {
   }
 
   createTransfer () {
+    const { TrzszTransfer } = cjsRequire('trzsz2')
     this.transfer = new TrzszTransfer((data) => {
       this.writeToTerminal(typeof data === 'string' ? data : Buffer.from(data))
     }, false)

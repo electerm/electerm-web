@@ -3,20 +3,26 @@
  */
 
 import loadWindowsIntermediates from '../lib/windows-intermediates.js'
-import {
-  electermSync
-} from 'electerm-sync'
 import log from '../common/log.js'
 import rp from 'axios'
 import { createProxyAgent } from '../lib/proxy-agent.js'
-import { doWebdavSync } from './webdav-sync.js'
 
 rp.defaults.proxy = false
+
+function readStorageWarning (headers) {
+  if (headers['x-sync-warn'] !== 'item-near-limit') return
+  const kb = Number(headers['x-sync-item-kb'])
+  const maxKb = Number(headers['x-sync-item-max-kb'])
+  if (Number.isSafeInteger(kb) && Number.isSafeInteger(maxKb) && kb > 0 && kb <= maxKb) {
+    return { kb, maxKb }
+  }
+}
 
 async function doSync (type, func, args, token, proxy) {
   await loadWindowsIntermediates()
   // Handle WebDAV sync separately
   if (type === 'webdav') {
+    const { doWebdavSync } = await import('./webdav-sync.js')
     return doWebdavSync(func, args, token, proxy)
   }
   const agent = createProxyAgent(proxy)
@@ -29,12 +35,22 @@ async function doSync (type, func, args, token, proxy) {
         proxy: false
       }
   const axiosInst = rp.create(conf)
+  let storageWarning
   if (type === 'cloud') {
     args[0] = ''
+    if (func === 'update') {
+      // electerm-sync returns the response body. Read the storage warning
+      // on this request's Axios instance before the headers are discarded.
+      axiosInst.interceptors.response.use(response => {
+        storageWarning = readStorageWarning(response.headers)
+        return response
+      })
+    }
   }
+  const { electermSync } = await import('electerm-sync')
   return electermSync(axiosInst, type, func, args, token)
     .then(r => {
-      return r
+      return r === 'ok' && storageWarning ? { storageWarning } : r
     })
     .catch(e => {
       log.error('sync error')

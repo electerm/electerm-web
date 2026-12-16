@@ -48,6 +48,7 @@ test('the web client can manage a live SSH tunnel and receives final output befo
 
   const shells = []
   let execBanner = ''
+  let serveDirectory = false
   let connections = 0
   let disconnected
   const key = ssh2.utils.generateKeyPairSync('ed25519')
@@ -63,7 +64,20 @@ test('the web client can manage a live SSH tunnel and receives final output befo
       session.on('pty', accept => accept())
       session.on('shell', accept => { shells.push(accept()) })
       // Model a gateway that leaves the subsystem request unanswered.
-      session.on('sftp', () => {})
+      session.on('sftp', accept => {
+        if (!serveDirectory) return
+        const files = accept()
+        let reads = 0
+        files.on('OPENDIR', id => files.handle(id, Buffer.from('dir')))
+        files.on('READDIR', id => {
+          if (reads++ === 2) return files.status(id, ssh2.utils.sftp.STATUS_CODE.EOF)
+          const names = Array.from({ length: 160 }, (_, i) => ({
+            filename: reads + '-' + i, longname: '', attrs: {}
+          }))
+          files.name(id, names)
+        })
+        files.on('CLOSE', id => files.status(id, ssh2.utils.sftp.STATUS_CODE.OK))
+      })
       session.on('exec', (accept, reject, { command }) => {
         if (command !== 'echo electerm-sftp-check') return reject()
         const stream = accept()
@@ -171,6 +185,31 @@ test('the web client can manage a live SSH tunnel and receives final output befo
       files.close()
       await closed
     }
+  })
+  await t.test('the file socket loads and accepts a directory before continuing its cursor', async () => {
+    serveDirectory = true
+    const id = 'paged-files'
+    const files = connect('/sftp/' + id)
+    await once(files, 'open')
+    const call = async (func, ...args) => {
+      const reply = once(files, 'message')
+      files.send(JSON.stringify({ action: 'sftp-func', id, uid: func, func, args }))
+      const msg = JSON.parse((await reply)[0])
+      assert.equal(msg.error, undefined)
+      return msg.data
+    }
+    files.send(JSON.stringify({ action: 'sftp-new', id, terminalId: pid }))
+    const account = await call('connect', { terminalId: pid }, { returnAccount: true })
+    assert.deepEqual(account, { username: 'user', listPage: true })
+    const first = await call('listPage', '/')
+    assert.equal(first.items.length, 160)
+    assert.ok(first.cursor)
+    assert.equal(await call('acceptDirectory', first.cursor), true)
+    const last = await call('listPage', '/', first.cursor)
+    assert.equal(last.items[0].name, '2-0')
+    assert.equal(last.cursor, null)
+    files.close()
+    await once(files, 'close')
   })
   const manage = (command, args) => request({ action: 'manage-ssh-tunnel', pid, request: { command, ...args } })
   const port = await tryBind(0)
