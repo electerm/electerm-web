@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="104" height="88" viewBox="0 0 104 88">
+  <title>iOS</title>
+  <style>
+    svg { color: #24292f }
+    @media (prefers-color-scheme: dark) { svg { color: #f0f6fc } }
+  </style>
+  <svg x="34" y="10" width="36" height="36" viewBox="0 0 32 32">
+    <rect x="7" y="1" width="18" height="30" rx="4.5" fill="none" stroke="currentColor" stroke-width="2.2"/>
+    <path d="M14 4.5h4m-5 23.5h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+  </svg>
+  <path d="M0 87.5h104" stroke="#8795a7" stroke-opacity=".3"/>
+  <text x="52" y="70" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="currentColor">iOS</text>
+</svg>

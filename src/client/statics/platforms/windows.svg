@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="104" height="88" viewBox="0 0 104 88">
+  <title>Windows</title>
+  <style>
+    svg { color: #24292f }
+    @media (prefers-color-scheme: dark) { svg { color: #f0f6fc } }
+  </style>
+  <svg x="34" y="10" width="36" height="36" viewBox="0 0 32 32">
+    <path fill="#1a9fff" d="M2 2h13v13H2zm15 0h13v13H17zM2 17h13v13H2zm15 0h13v13H17z"/>
+  </svg>
+  <path d="M0 87.5h104" stroke="#8795a7" stroke-opacity=".3"/>
+  <text x="52" y="70" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="currentColor">Windows</text>
+</svg>

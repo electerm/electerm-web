@@ -1,7 +1,6 @@
 import { lazy, Suspense } from 'react'
 import LazyBoundary from '../electerm-react/components/common/lazy-boundary'
 import { loginText } from './login-i18n'
-import icons from './platforms.svg?no-inline'
 import './login-hero.styl'
 
 // Ported from electerm.org's hero section (src/views/parts/hero.pug +
@@ -36,6 +35,7 @@ const platforms = {
 function PlatformLinks ({ lang }) {
   const t = loginText(lang)
   const home = lang === 'zh' ? 'https://electerm.org/zh-cn/' : 'https://electerm.org/'
+  const icons = window.et.url('/platforms.svg')
   const details = [
     ['Windows 7', 'windows-win7'],
     ['macOS 10.15+', 'mac'],

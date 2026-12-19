@@ -19,12 +19,12 @@ This is web app version of [electerm app](https://github.com/electerm/electerm),
 electerm is an open-source terminal that supports SSH, SFTP, Telnet, serial connections, RDP, VNC, Spice, and FTP (Linux, Mac, Windows, Android, HarmonyOS, iOS).
 
 <p>
-  <a href="https://electerm.org/#windows"><img src="https://raw.githubusercontent.com/electerm/electerm-resource/master/static/icons/windows.svg" width="104" alt="Download for Windows"></a>
-  <a href="https://electerm.org/#mac"><img src="https://raw.githubusercontent.com/electerm/electerm-resource/master/static/icons/mac.svg" width="104" alt="Download for macOS"></a>
-  <a href="https://electerm.org/#linux"><img src="https://raw.githubusercontent.com/electerm/electerm-resource/master/static/icons/linux.svg" width="104" alt="Download for Linux"></a>
-  <a href="https://electerm.org/#android"><img src="https://raw.githubusercontent.com/electerm/electerm-resource/master/static/icons/android.svg" width="104" alt="Download for Android"></a>
-  <a href="https://electerm.org/#harmony"><img src="https://raw.githubusercontent.com/electerm/electerm-resource/master/static/icons/harmony.svg" width="104" alt="Download for HarmonyOS"></a>
-  <a href="https://electerm.org/#ios"><img src="https://raw.githubusercontent.com/electerm/electerm-resource/master/static/icons/ios.svg" width="104" alt="Download for iOS"></a>
+  <a href="https://electerm.org/#windows"><img src="src/client/statics/platforms/windows.svg" width="104" alt="Download for Windows"></a>
+  <a href="https://electerm.org/#mac"><img src="src/client/statics/platforms/mac.svg" width="104" alt="Download for macOS"></a>
+  <a href="https://electerm.org/#linux"><img src="src/client/statics/platforms/linux.svg" width="104" alt="Download for Linux"></a>
+  <a href="https://electerm.org/#android"><img src="src/client/statics/platforms/android.svg" width="104" alt="Download for Android"></a>
+  <a href="https://electerm.org/#harmony"><img src="src/client/statics/platforms/harmony.svg" width="104" alt="Download for HarmonyOS"></a>
+  <a href="https://electerm.org/#ios"><img src="src/client/statics/platforms/ios.svg" width="104" alt="Download for iOS"></a>
 </p>
 
 <p>

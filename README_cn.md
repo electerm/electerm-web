@@ -21,12 +21,12 @@ Powered by [manate](https://github.com/tylerlong/manate)
 electerm 是一款开源终端，支持 SSH、SFTP、Telnet、串口、RDP、VNC、Spice 和 FTP (Linux, Mac, Windows, Android, HarmonyOS, iOS)。
 
 <p>
-  <a href="https://electerm.org/zh-cn/#windows"><img src="https://raw.githubusercontent.com/electerm/electerm-resource/master/static/icons/windows.svg" width="104" alt="下载 Windows 版"></a>
-  <a href="https://electerm.org/zh-cn/#mac"><img src="https://raw.githubusercontent.com/electerm/electerm-resource/master/static/icons/mac.svg" width="104" alt="下载 macOS 版"></a>
-  <a href="https://electerm.org/zh-cn/#linux"><img src="https://raw.githubusercontent.com/electerm/electerm-resource/master/static/icons/linux.svg" width="104" alt="下载 Linux 版"></a>
-  <a href="https://electerm.org/zh-cn/#android"><img src="https://raw.githubusercontent.com/electerm/electerm-resource/master/static/icons/android.svg" width="104" alt="下载 Android 版"></a>
-  <a href="https://electerm.org/zh-cn/#harmony"><img src="https://raw.githubusercontent.com/electerm/electerm-resource/master/static/icons/harmony.svg" width="104" alt="下载 HarmonyOS 版"></a>
-  <a href="https://electerm.org/zh-cn/#ios"><img src="https://raw.githubusercontent.com/electerm/electerm-resource/master/static/icons/ios.svg" width="104" alt="下载 iOS 版"></a>
+  <a href="https://electerm.org/zh-cn/#windows"><img src="src/client/statics/platforms/windows.svg" width="104" alt="下载 Windows 版"></a>
+  <a href="https://electerm.org/zh-cn/#mac"><img src="src/client/statics/platforms/mac.svg" width="104" alt="下载 macOS 版"></a>
+  <a href="https://electerm.org/zh-cn/#linux"><img src="src/client/statics/platforms/linux.svg" width="104" alt="下载 Linux 版"></a>
+  <a href="https://electerm.org/zh-cn/#android"><img src="src/client/statics/platforms/android.svg" width="104" alt="下载 Android 版"></a>
+  <a href="https://electerm.org/zh-cn/#harmony"><img src="src/client/statics/platforms/harmony.svg" width="104" alt="下载 HarmonyOS 版"></a>
+  <a href="https://electerm.org/zh-cn/#ios"><img src="src/client/statics/platforms/ios.svg" width="104" alt="下载 iOS 版"></a>
 </p>
 
 <p>
