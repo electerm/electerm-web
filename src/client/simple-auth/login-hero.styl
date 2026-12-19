@@ -55,12 +55,47 @@
   margin 0 0 8px
   line-height 1.7
 
-.login-hero-supports
-  font-size .92rem
-  color var(--text-light)
-  max-width 640px
-  margin 0 0 18px
-  line-height 1.65
+.login-platforms
+  width 100%
+  max-width 660px
+  margin 4px 0 16px
+  font-size .9rem
+  a
+    color var(--text)
+    white-space nowrap
+    text-decoration none
+    &:hover, &:focus-visible
+      color var(--primary)
+      text-decoration underline
+      text-underline-offset 3px
+
+.login-platform-icons
+  display grid
+  grid-template-columns repeat(6, 1fr)
+  border-bottom 1px solid var(--main-dark)
+  a
+    display flex
+    flex-direction column
+    align-items center
+    gap 6px
+    padding 8px 0
+    font-weight 600
+
+.login-platform-details
+  display flex
+  flex-wrap wrap
+  justify-content center
+  gap 0 14px
+  margin-top 6px
+  font-size .85rem
+  line-height 2
+
+@media (max-width 640px)
+  .login-platform-icons
+    grid-template-columns repeat(3, 1fr)
+    font-size .82rem
+  .login-platform-details
+    font-size .8rem
 
 .login-hero-version
   display inline-flex
@@ -90,8 +125,6 @@
     padding 48px 14px 24px
   .login-hero-tagline
     font-size 1rem
-  .login-hero-supports
-    font-size .85rem
 
 @media (prefers-reduced-motion: reduce)
   .login-hero-dot
