@@ -9,6 +9,7 @@
 import fs from 'fs'
 import pug from 'pug'
 import { resolve } from 'path'
+import fsFunctions from '../../src/app/common/fs-functions.js'
 import { readRendererAssets } from '../../src/app/lib/renderer-assets.js'
 
 const pack = JSON.parse(
@@ -35,6 +36,10 @@ const defaultAIPreset = {
 }
 
 const data = {
+  packInfo: pack,
+  fsFunctions,
+  authEnabled: !!process.env.ENABLE_AUTH,
+  disableUpgradeCheck: true,
   version: pack.version,
   siteName: pack.name,
   isDev: false,

@@ -1,8 +1,37 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { runInNewContext } from 'node:vm'
 import pug from 'pug'
 import { build } from 'vite'
 import { rendererAssets } from '../../src/app/lib/renderer-assets.js'
+import { startupPalette } from '../../src/client/web-components/startup-theme.js'
+
+test('the loading page restores imported colors and falls back per invalid or missing entry', () => {
+  const html = pug.renderFile('src/app/views/index.pug', { _global: { basePath: '/app' } })
+  function firstPaint (saved) {
+    const colors = {}
+    const context = {
+      window: {},
+      document: { documentElement: { style: { setProperty: (key, value) => { colors[key] = value } } } },
+      localStorage: { getItem: () => 'light' },
+      sessionStorage: { getItem: key => key === 'electermWebTheme:/app' ? saved : null }
+    }
+    for (const [, script] of html.matchAll(/<script>(.*?)<\/script>/gs)) runInNewContext(script, context)
+    return colors
+  }
+  const imported = startupPalette({
+    main: 'rgb(245, 245, 245)', 'main-dark': 'hsl(0.5turn 0% 80%)', text: 'gray', primary: 'red'
+  })
+  assert.deepEqual(imported, { main: '#f5f5f5', 'main-dark': '#cccccc', text: '#808080' })
+  assert.deepEqual(firstPaint(JSON.stringify(imported)), {
+    '--main': '#f5f5f5', '--main-dark': '#cccccc', '--text': '#808080'
+  })
+  assert.deepEqual(startupPalette({ main: 'rgba(10, 20, 30, .5)', text: 'hsl(8xm 70% 60%)' }), { main: '#0a141e80' })
+  assert.deepEqual(firstPaint(JSON.stringify({ main: 'url(invalid)', text: '#abc' })), {
+    '--main': '#ededed', '--main-dark': '#cccccc', '--text': '#abc'
+  })
+  assert.equal(firstPaint('{')['--main'], '#ededed')
+})
 
 test('preloads static imports once and places lazy styles before user overrides when they load', () => {
   const manifest = {

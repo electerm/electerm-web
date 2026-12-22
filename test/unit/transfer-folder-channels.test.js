@@ -1,5 +1,6 @@
 import { test } from 'node:test'
-import { EventEmitter } from 'node:events'
+import { EventEmitter, once } from 'node:events'
+import { createServer } from 'node:net'
 import assert from 'node:assert/strict'
 import { PassThrough, Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -274,6 +275,25 @@ test('folder upload and download round trip small files and tar record padding',
   for (const name of fs.readdirSync(source)) {
     assert.deepEqual(fs.readFileSync(path.join(target, name)), fs.readFileSync(path.join(source, name)))
   }
+})
+
+test('folder archives skip sockets while preserving regular files, links and caller filters', {
+  skip: process.platform === 'win32'
+}, async t => {
+  const source = tempDir(t)
+  const target = tempDir(t)
+  const server = createServer()
+  server.listen(path.join(source, 'app.sock'))
+  await once(server, 'listening')
+  t.after(() => server.close())
+  fs.writeFileSync(path.join(source, 'file'), 'ok')
+  fs.writeFileSync(path.join(source, 'ignored'), 'ignored')
+  fs.symlinkSync('file', path.join(source, 'link'))
+  const filter = name => path.basename(name) !== 'ignored'
+  await pipeline(adapter.c({ cwd: source, filter }, ['.']), adapter.x({ cwd: target }))
+  assert.deepEqual(fs.readdirSync(target).sort(), ['file', 'link'])
+  assert.equal(fs.readlinkSync(path.join(target, 'link')), 'file')
+  assert.equal(fs.readFileSync(path.join(target, 'file'), 'utf8'), 'ok')
 })
 
 test('tar streams propagate missing files, corrupt archives and late source errors', async t => {

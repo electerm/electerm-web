@@ -16,6 +16,12 @@ function create (options, files) {
     ...options,
     cwd: resolve(options.cwd),
     platform: process.platform === 'win32' ? 'win32' : 'posix',
+    // Skip sockets, FIFOs and devices as tar 7 did. Keep actual read errors
+    // fatal so a partial archive cannot be reported as a successful upload.
+    filter (name, stat) {
+      if (!stat.isFile() && !stat.isDirectory() && !stat.isSymbolicLink()) return false
+      return !options.filter || options.filter(name, stat)
+    },
     strict: true,
     fs
   })

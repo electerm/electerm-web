@@ -41,20 +41,24 @@ html
       window.et = !{JSON.stringify(_global).replace(/</g, '\\u003c')}
     //- The public login page cannot fetch a user's theme before authentication.
     script.
-      try {
-        const saved = sessionStorage.getItem('electermWebTheme:' + (window.et.basePath || ''))
-        const palette = JSON.parse(saved) || (localStorage.getItem('electermWebLoginTheme') === 'light'
-          ? { main: '#ededed', 'main-dark': '#cccccc', text: '#555' } : {})
-        const colors = {}
+      {
+        let palette, light
+        try {
+          palette = JSON.parse(sessionStorage.getItem('electermWebTheme:' + (window.et.basePath || '')))
+        } catch {}
+        try {
+          light = localStorage.getItem('electermWebLoginTheme') === 'light'
+        } catch {}
+        const colors = light ? { main: '#ededed', 'main-dark': '#cccccc', text: '#555' } : {}
         for (const key of ['main', 'main-dark', 'text']) {
-          const color = palette[key]
+          const color = palette?.[key]
           if (typeof color === 'string' && /^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(color)) {
             colors[key] = color
-            document.documentElement.style.setProperty('--' + key, color)
           }
+          if (colors[key]) document.documentElement.style.setProperty('--' + key, colors[key])
         }
         window.et.startupTheme = colors
-      } catch {}
+      }
     - if (!isDev)
       each file in styles || []
         link(rel='stylesheet', href=cdn + '/' + file)

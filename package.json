@@ -67,6 +67,7 @@
     "antd": "^6.5.1",
     "classnames": "2.5.1",
     "cross-env": "7.0.3",
+    "culori": "4.0.2",
     "electerm-icons": "1.1.1",
     "escape-string-regexp": "^5.0.0",
     "express-http-proxy": "^2.1.2",

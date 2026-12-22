@@ -10,15 +10,6 @@ import '../web-components/web-pre.js'
 const { isDev, version, cdn } = window.et
 const basePath = window.et.basePath || ''
 
-// Keep just the last palette in this tab for the next pre-authentication paint.
-window.addEventListener('pagehide', () => {
-  try {
-    if (!window.store?.configLoaded) return
-    const { main, 'main-dark': mainDark, text } = window.store.getUiThemeConfig()
-    window.sessionStorage.setItem('electermWebTheme:' + basePath, JSON.stringify({ main, 'main-dark': mainDark, text }))
-  } catch { /* Browser storage can be disabled. */ }
-})
-
 // Session cookies belong to the page host. In development only the port
 // changes because the Vite server proxies HTTP and the app handles upgrades.
 function socketRoot (port) {
