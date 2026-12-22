@@ -1,6 +1,7 @@
-@-moz-document url-prefix()
-  .tabs-inner
-    overflow-x hidden !important
+// The tab bar leaves horizontal gestures and Shift+wheel to the browser.
+// Hide the scrollbar in Firefox without disabling native scrolling.
+.tabs-inner
+  scrollbar-width none
 
 // The logout icon is fixed to the bottom-left corner (43px wide), and the
 // footer's show-sidebar control — which only renders when the left icon bar

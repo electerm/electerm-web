@@ -74,6 +74,11 @@ test('the production bootstrap initializes window.pre before loading shared UI c
   const { styles, preloadChunks } = rendererAssets(manifest)
   assert.ok(styles.length > 0)
   for (const name of [...styles, ...preloadChunks]) assert.ok(files.has(name), name)
+  // The renderer delegates horizontal gestures to native tab scrolling.
+  // The web override must hide only the scrollbar, including in Firefox.
+  const css = styles.map(name => files.get(name).source).join('\n')
+  assert.match(css, /\.tabs-inner\s*\{[^}]*scrollbar-width:\s*none/)
+  assert.doesNotMatch(css, /\.tabs-inner\s*\{[^}]*overflow(?:-x)?:\s*(?:hidden|clip)/)
   // basic.js starts a classic worker, so it must stay self-contained.
   const worker = manifest['src/client/entry-web/worker.js']
   assert.deepEqual(files.get(worker.file).imports, [])
