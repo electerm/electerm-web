@@ -10,6 +10,7 @@
  */
 
 import path from 'path'
+import { isMobileApp } from '../lib/install-src.js'
 import {
   isWin,
   isMac,
@@ -185,6 +186,7 @@ function getPosixBookmarks () {
 }
 
 function getDefaultLocalBookmarks () {
+  if (isMobileApp || process.env.DISABLE_LOCAL_TERMINAL) return []
   return isWin ? getWindowsBookmarks() : getPosixBookmarks()
 }
 

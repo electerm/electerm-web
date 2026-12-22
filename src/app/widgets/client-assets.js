@@ -133,8 +133,12 @@ export function mountWidgetAssets (app, requireSession) {
     }
   })
 
-  router.get('/:id/files/*file', (req, res) => {
-    const name = req.params.file.join('/')
+  // Keep the :id parameter middleware and use a wildcard compatible with
+  // Express 4 (mobile) and 5 (web). Both decode the capture once.
+  const files = express.Router()
+  router.use('/:id/files', files)
+  files.get(/^\/(.+)$/, (req, res) => {
+    const name = req.params[0]
     for (const kind of ['css', 'images']) {
       const index = req.widgetAssets[kind]?.indexOf(name) ?? -1
       if (index >= 0) {

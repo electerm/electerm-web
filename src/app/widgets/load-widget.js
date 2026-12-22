@@ -4,6 +4,7 @@ import { EventEmitter } from 'events'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
+import { isMobileApp } from '../lib/install-src.js'
 import * as widgetLog from './instance-log.js'
 import {
   listUserWidgets,
@@ -32,6 +33,16 @@ requireGuard.install()
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
+
+// The mobile backend is one esbuild bundle, with no widget directory to
+// scan. Keep native-only widgets (such as the SSH server) out of that bundle.
+const mobileWidgets = {
+  'batch-op': () => import('./widget-batch-op.js'),
+  'local-file-server': () => import('./widget-local-file-server.js'),
+  'local-ftp-server': () => import('./widget-local-ftp-server.js'),
+  'mcp-server': () => import('./widget-mcp-server.js'),
+  rename: () => import('./widget-rename.js')
+}
 
 async function loadModule (file) {
   const widgetModule = await import(`file://${file}`)
@@ -66,22 +77,25 @@ function widgetAssetInstances () {
   }))
 }
 
-async function listWidgetsFromFolder (widgetDirectory = __dirname) {
-  const widgetFiles = fs.readdirSync(widgetDirectory).filter(file => file.startsWith('widget-') && file.endsWith('.js'))
+async function listBuiltinWidgets () {
+  const ids = isMobileApp
+    ? Object.keys(mobileWidgets)
+    : fs.readdirSync(__dirname)
+      .filter(file => file.startsWith('widget-') && file.endsWith('.js'))
+      .map(file => file.slice(7, -3))
   const res = []
-  for (const file of widgetFiles) {
+  for (const id of ids) {
     try {
-      const widgetPath = path.join(widgetDirectory, file)
-      const widgetModule = await loadModule(widgetPath)
+      const widgetModule = await loadWidgetModule(id)
       // a file matching widget-*.js is a widget by convention; anything else
       // living in this folder (a helper module) must not reach the renderer,
       // where an undefined `info` crashes the whole widget list
       if (!widgetModule.widgetInfo) {
-        console.error(`Skipping ${file}: no widgetInfo export`)
+        console.error(`Skipping widget-${id}.js: no widgetInfo export`)
         continue
       }
       res.push({
-        id: file.slice(7, -3), // "widget-".length = 7, ".js" = 3
+        id,
         builtin: true,
         state: 'ok',
         info: {
@@ -90,7 +104,7 @@ async function listWidgetsFromFolder (widgetDirectory = __dirname) {
         }
       })
     } catch (error) {
-      console.error(`Error loading widget from file ${file}:`, error)
+      console.error(`Error loading widget ${id}:`, error)
       continue
     }
   }
@@ -106,7 +120,7 @@ async function listWidgetsFromFolder (widgetDirectory = __dirname) {
  * that have nothing to do with the widget panel.
  */
 async function listWidgets () {
-  const widgets = await listWidgetsFromFolder()
+  const widgets = await listBuiltinWidgets()
   const builtinIds = new Set(widgets.map(w => w.id))
   const userWidgets = listUserWidgets()
   for (const widget of userWidgets) {
@@ -120,16 +134,18 @@ async function listWidgets () {
   return widgets
 }
 
-// Where the entry of one widget lives, whichever root it came from.
+// Mobile built-ins have a loader instead of a filesystem entry.
 // `entry` is '' for a declarative user widget: one that only ships styles and
 // has no server script at all (see readWidget in ./user-widget.js).
 function resolveWidgetModule (widgetId) {
   if (!isValidWidgetId(widgetId)) {
     throw new Error(`Invalid widget ID: ${widgetId}`)
   }
-  const builtinPath = resolveBuiltinPath(widgetId)
-  if (fs.existsSync(builtinPath)) {
-    return { entry: builtinPath, builtin: true }
+  if (isMobileApp) {
+    if (Object.hasOwn(mobileWidgets, widgetId)) return { entry: null, builtin: true }
+  } else {
+    const builtinPath = resolveBuiltinPath(widgetId)
+    if (fs.existsSync(builtinPath)) return { entry: builtinPath, builtin: true }
   }
   if (isUserWidget(widgetId)) {
     return { entry: resolveUserWidgetEntry(widgetId), builtin: false }
@@ -142,9 +158,8 @@ function resolveWidgetModule (widgetId) {
 // user-widget.js importUserWidgetModule.
 function loadWidgetModule (widgetId) {
   const { entry, builtin } = resolveWidgetModule(widgetId)
-  return builtin
-    ? loadModule(entry)
-    : importUserWidgetModule(entry)
+  if (!builtin) return importUserWidgetModule(entry)
+  return isMobileApp ? mobileWidgets[widgetId]() : loadModule(entry)
 }
 
 // Give a user widget's folder the '@electerm/widget-api' shim before its entry
@@ -338,7 +353,7 @@ async function runWidget (widgetId, config) {
   if (!builtin && entry) {
     prepareUserWidget(widgetId)
   }
-  const widget = entry ? await loadWidgetModule(widgetId) : {}
+  const widget = builtin || entry ? await loadWidgetModule(widgetId) : {}
 
   if (type !== 'instance') {
     // A UI-only widget (frontend) has nothing to start: the panel is its
@@ -537,7 +552,7 @@ async function callWidgetFunc (widgetId, funcName, ...args) {
   // instance, so they fall back to a plain module load.
   const running = [...runningInstances.values()]
     .find(({ widgetId: id }) => id === widgetId)
-  if (!entry && !(running && running.widgetModule)) {
+  if (!builtin && !entry && !(running && running.widgetModule)) {
     throw new Error(`Widget ${widgetId} has no server script to call`)
   }
   const widget = (running && running.widgetModule) || await loadWidgetModule(widgetId)

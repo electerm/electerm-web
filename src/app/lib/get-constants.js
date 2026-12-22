@@ -9,6 +9,10 @@ import os from 'os'
 import _ from 'lodash'
 import { sep } from 'path'
 import { getConfig } from './init.js'
+import { isMobileApp } from './install-src.js'
+import { logDir } from '../server/session-log.js'
+import { getLogDir } from '../widgets/instance-log.js'
+import { getIconDir } from './icon-download.js'
 import copy from 'json-deep-copy'
 const allowList = new Set([
   'SHELL', 'TERM', 'TERM_PROGRAM', 'TERM_PROGRAM_VERSION', 'COLORTERM',
@@ -77,6 +81,12 @@ export async function getConstants (req, res, settingsLinks = []) {
     })(),
     versions: copy(process.versions),
     transferKeys,
+    // A static index.html cannot embed absolute paths from the device.
+    ...(isMobileApp && {
+      sessionLogPath: logDir,
+      widgetLogPath: getLogDir(),
+      iconDir: getIconDir()
+    }),
     ...(settingsLinks.length ? { settingsLinks } : {})
   }
   res.send(

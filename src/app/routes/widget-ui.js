@@ -169,10 +169,11 @@ export function widgetUIRoutes (app) {
     res.type('text/javascript; charset=utf-8').send(bridgeSource)
   })
 
-  // express 5: a wildcard needs a name, and arrives as an array of segments
-  app.get('/api/widget-ui/:id/*file', (req, res) => {
-    const { id } = req.params
-    const file = resolveWidgetFile(id, req.params.file)
+  // Express 4 and 5 use different wildcard syntax. Both decode RegExp
+  // captures once, including filenames containing a literal percent sign.
+  app.get(/^\/api\/widget-ui\/([^/]+)\/(.+)$/i, (req, res) => {
+    const id = req.params[0]
+    const file = resolveWidgetFile(id, req.params[1].split('/'))
     if (!file) {
       return notFound(res)
     }

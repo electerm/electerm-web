@@ -1,4 +1,5 @@
 import express from 'express'
+import { isMobileApp } from '../lib/install-src.js'
 import { index } from '../lib/view.js'
 import { getConstants } from '../lib/get-constants.js'
 import { relative, resolve, sep } from 'path'
@@ -12,7 +13,8 @@ import { widgetUIRoutes } from './widget-ui.js'
 import { iconRoutes } from './icon.js'
 
 export function httpRoutes (app, auth, settingsLinks) {
-  app.get('/', index)
+  // Embedded builds serve a prebuilt index.html via express.static.
+  if (isDev || !isMobileApp) app.get('/', index)
   app.post('/api/login', auth.login)
   if (auth.challenge) app.post('/api/login/challenge', auth.challenge)
   if (auth.clientFile) {
