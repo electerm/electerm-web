@@ -198,6 +198,9 @@ window.api = {
     } else if (func === 'setTitle') {
       document.title = args[0]
       return
+    } else if (func === 'focusWindow') {
+      // Notification clicks already call window.focus() in the browser.
+      return
     } else if (func === 'openNewInstance') {
       return window.open(args[0], '_blank')
     } else if (func === 'closeApp') {

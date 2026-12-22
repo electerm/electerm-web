@@ -8,6 +8,7 @@ import {
 import { statSync } from 'fs'
 import globalState from './global-state.js'
 import { TerminalBase } from './session-base.js'
+import { supportsLocalShellIntegration } from './session.js'
 import log from '../common/log.js'
 import {
   getPowerShellSpawnArgs
@@ -70,6 +71,12 @@ const resolveStartDirectory = (dir) => {
   }
 }
 
+export function localShellArgs (shellPath, userArgs, platform, release) {
+  if (!supportsLocalShellIntegration(platform, release)) return userArgs
+  return getPowerShellSpawnArgs(shellPath, userArgs) ||
+    (platform === 'darwin' ? ['--login', ...userArgs] : userArgs)
+}
+
 class TerminalLocal extends TerminalBase {
   async init () {
     const pty = await loadNodePty()
@@ -110,18 +117,11 @@ class TerminalLocal extends TerminalBase {
     const cwd = resolveStartDirectory(startDirectoryLocal) ||
       process.env[platform === 'win32' ? 'USERPROFILE' : 'HOME']
     const userArgs = Array.isArray(arg) ? arg : []
-    // Windows PowerShell gets the shell integration in its own argument list
-    // instead of having it typed into the shell after connect: the script can
-    // not be hidden that way (see common/powershell-integration.js). `null`
-    // means "not PowerShell, or the user's arguments own execution" - then the
-    // shell is spawned exactly as configured. The *platform's* shell is what
-    // counts: the Windows setting exists on every platform, but it is not what
-    // runs here.
+    // Pass the hook to PowerShell at startup to avoid echoing it after connect.
     const shellPath = isWin
       ? execWindows
       : platform === 'darwin' ? execMac : execLinux
-    const argv = getPowerShellSpawnArgs(shellPath, userArgs) ||
-      (platform.startsWith('darwin') ? ['--login', ...userArgs] : userArgs)
+    const argv = localShellArgs(shellPath, userArgs, platform)
     const env = Object.assign({}, process.env)
     delete env.ELECTRON_RUN_AS_NODE
     delete env.NODE_OPTIONS

@@ -37,7 +37,7 @@ import os from 'os'
 import path from 'path'
 import zlib from 'zlib'
 import axios from 'axios'
-import * as tar from 'tar'
+import * as tar from '../lib/tar-stream.js'
 import { pipeline } from 'stream/promises'
 import { isInside } from './paths.js'
 
@@ -285,7 +285,7 @@ async function fetchTarball (url, dir, http) {
     stream,
     zlib.createGunzip(),
     // the archive holds a single `<owner>-<repo>-<sha>/` wrapper
-    tar.extract({
+    tar.x({
       cwd: dir,
       strip: 1,
       // npm creates executable symlinks in node_modules/.bin; a widget loads

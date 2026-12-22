@@ -50,22 +50,50 @@ export default defineConfig({
   root: resolve(cwd),
   build: {
     target: 'esnext',
-    cssCodeSplit: false,
-    codeSplitting: false,
+    cssCodeSplit: true,
+    manifest: '.vite/manifest.json',
     emptyOutDir: false,
     outDir: resolve(cwd, 'dist/assets'),
     rollupOptions: {
       input: buildInput(),
       output: {
         format: 'esm',
+        codeSplitting: {
+          minSize: 150000,
+          groups: [
+            {
+              name: 'react-core',
+              test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              priority: 20
+            },
+            {
+              name: 'antd-icons',
+              tags: ['$initial'],
+              minSize: 0,
+              test: /node_modules[\\/]@ant-design[\\/]icons[\\/]/,
+              priority: 19
+            },
+            {
+              name: 'vendor-utils',
+              test: /node_modules[\\/](lodash-es|manate|classnames|json-deep-copy|fast-deep-equal|filesize|dayjs|nanoid|uid|is-plain-object|copy-to-clipboard)[\\/]/,
+              priority: 18
+            },
+            {
+              // Coalesce dependencies shared with lazy panels without pulling
+              // their private JS or styles into the initial request graph.
+              name: 'shared',
+              tags: ['$initial'],
+              minShareCount: 2,
+              minSize: 0
+            }
+          ]
+        },
         entryFileNames: `js/[name]-${version}.js`,
         chunkFileNames: `chunk/[name]-${version}-[hash].js`,
         assetFileNames: chunkInfo => {
           const { name } = chunkInfo
           if (/\.(png|jpe?g|gif|svg|webp|ico|bmp)$/i.test(name)) {
             return `images/${name}`
-          } else if (name && name.endsWith('.css')) {
-            return `css/style-${version}[extname]`
           } else {
             return 'assets/[name]-[hash][extname]'
           }

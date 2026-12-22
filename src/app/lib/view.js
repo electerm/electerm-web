@@ -15,8 +15,8 @@ import {
 } from '../common/runtime-constants.js'
 import { bp } from '../server/base-path.js'
 import { migrationNotice } from './fancy-console.js'
+import { readRendererAssets } from './renderer-assets.js'
 import fsFunctions from '../common/fs-functions.js'
-import copy from 'json-deep-copy'
 import { logDir } from '../server/session-log.js'
 import { getLogDir } from '../widgets/instance-log.js'
 import { getIconDir } from './icon-download.js'
@@ -34,6 +34,7 @@ const defaultAIPreset = {
 }
 
 let needMigrate
+let assets
 
 function buildServer () {
   return `http://${process.env.HOST}:${process.env.PORT}`
@@ -138,6 +139,10 @@ export async function index (req, res) {
       'reload'
     ]
   }
-  data._global = copy(data)
-  res.set('Cache-Control', 'no-store').render('index', data)
+  if (!isDev) assets ??= readRendererAssets(cwd)
+  res.set('Cache-Control', 'no-store').render('index', {
+    ...data,
+    ...assets,
+    _global: data
+  })
 }

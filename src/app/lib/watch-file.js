@@ -28,6 +28,7 @@ export const watchFile = (path) => {
 }
 
 export const unwatchFile = (path) => {
+  if (process.platform === 'win32' && globalState.get('watchFilePath') !== path) return
   globalState.set('watchFilePath', '')
   fs.unwatchFile(path, onWatch)
 }

@@ -4,7 +4,7 @@
 
 import { supportsLocalCwd } from './local-cwd.js'
 import { terminals } from './remote-common.js'
-import { terminal, testConnection } from './session.js'
+import { terminal, testConnection, supportsLocalShellIntegration } from './session.js'
 import { isDev } from '../common/runtime-constants.js'
 
 export async function runCmd (ws, msg) {
@@ -135,6 +135,7 @@ export function createTerm (ws, msg) {
       if (r.shareToken) data.shareToken = r.shareToken
       if (isDev) data.port = process.env.PORT
       if (r.isLocal && supportsLocalCwd) data.supportsLocalCwd = true
+      if (r.isLocal && !supportsLocalShellIntegration()) data.supportsShellIntegration = false
       ws.s({
         id,
         data

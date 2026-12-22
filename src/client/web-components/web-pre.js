@@ -1,5 +1,4 @@
 import * as path from './path.js'
-import message from '../electerm-react/components/common/message'
 
 const {
   ipcOnEvent,
@@ -62,45 +61,36 @@ window.pre = {
   writeClipboard: str => {
     window.et.clipboard = str
     if (!navigator.clipboard) {
-      message.error('Clipboard API not available')
+      window.et.showErrorMessage('Clipboard API not available')
       return
     }
     try {
       return navigator.clipboard.writeText(str)
     } catch (err) {
-      message.error('Failed to copy text: ' + err)
+      window.et.showErrorMessage('Failed to copy text: ' + err)
     }
   },
   readClipboardSync: function readClipboard () {
     if (!navigator.clipboard) {
-      message.error('Clipboard API not available')
+      window.et.showErrorMessage('Clipboard API not available')
       return ''
     }
     try {
       return navigator.clipboard.readText()
     } catch (err) {
-      message.error('Failed to read clipboard: ' + err.message)
+      window.et.showErrorMessage('Failed to read clipboard: ' + err.message)
     }
   },
 
-  // writeClipboard: function writeClipboard (str) {
-  //   if (!navigator.clipboard) {
-  //     message.error('Clipboard API not available')
-  //     return
-  //   }
-  //   try {
-  //     return navigator.clipboard.writeText(str)
-  //   } catch (err) {
-  //     message.error('Failed to copy text: ' + err)
-  //   }
-  // },
   showItemInFolder: (href) => runSync('showItemInFolder', href),
   ipcOnEvent,
   ipcOffEvent,
   getZoomFactor,
   setZoomFactor,
   openExternal: (url) => {
-    window.open(url, '_blank')
+    if (typeof url === 'string' && /^(https?|mailto):/i.test(url)) {
+      window.open(url, '_blank', 'noopener,noreferrer')
+    }
   },
   runSync,
   runGlobalAsync

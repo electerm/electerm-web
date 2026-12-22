@@ -19,7 +19,7 @@ import isValidPath from '../electerm-react/common/is-valid-path'
 import {
   typeMap
 } from '../electerm-react/common/constants'
-import { resolve } from '../web-components/path'
+import { osResolve as resolve } from '../electerm-react/common/resolve.js'
 import './file-select-dialog.styl'
 
 const s = window.translate

@@ -1,6 +1,6 @@
 import path from 'path'
 import fs from 'fs'
-import * as tar from 'tar'
+import * as tar from './tar-stream.js'
 import axios from 'axios'
 import { pipeline } from 'stream/promises'
 import zlib from 'zlib'
@@ -42,7 +42,7 @@ async function extractTarball (tarballUrl, destDir) {
     await pipeline(
       stream,
       zlib.createGunzip(),
-      tar.extract({ cwd: destDir, strip: 1 })
+      tar.x({ cwd: destDir, strip: 1 })
     )
   } catch (err) {
     // downloadPackage treats an existing package directory as installed, so a

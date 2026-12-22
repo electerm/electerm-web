@@ -14,16 +14,18 @@ import log from './log.js'
 
 // what `ssh-keygen -N` uses for the new OpenSSH format
 const DEFAULT_CIPHER = 'aes256-ctr'
-const KEY_TYPES = ['ed25519', 'rsa', 'ecdsa']
 const BITS = {
   rsa: [2048, 3072, 4096],
   ecdsa: [256, 384, 521]
 }
 const DEFAULT_NAME = {
   ed25519: 'id_ed25519',
+  'mldsa44-ed25519': 'id_mldsa44_ed25519',
+  'mldsa44-ed25519@openssh.com': 'id_mldsa44_ed25519',
   rsa: 'id_rsa',
   ecdsa: 'id_ecdsa'
 }
+const KEY_TYPES = Object.keys(DEFAULT_NAME)
 const MAX_KEYS_PER_NAME = 100
 
 export function sshKeyDir () {
@@ -108,7 +110,7 @@ async function generateKeyPair (type, opts) {
 
 /**
  * @param {object} [opts]
- * @param {string} [opts.type] ed25519|rsa|ecdsa, default ed25519
+ * @param {string} [opts.type] OpenSSH key type, default ed25519
  * @param {number} [opts.bits] rsa: 2048|3072|4096, ecdsa: 256|384|521
  * @param {string} [opts.dir] directory, `~/.ssh` when empty
  * @param {string} [opts.fileName] private key file name

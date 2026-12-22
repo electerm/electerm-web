@@ -12,6 +12,7 @@ test('detectLanguage: navigator.languages is already ordered, first match wins',
   assert.equal(detectLanguage(['zh-CN', 'zh', 'en'], langs), 'zh_cn')
   assert.equal(detectLanguage(['en-US', 'en'], langs), 'en_us')
   assert.equal(detectLanguage(['fr-FR', 'fr'], langs), 'fr_fr')
+  assert.equal(detectLanguage(['sv-SE', 'sv'], langs), 'sv_se')
 })
 
 test('detectLanguage: simplified / traditional Chinese', () => {

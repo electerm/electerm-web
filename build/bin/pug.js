@@ -9,7 +9,7 @@
 import fs from 'fs'
 import pug from 'pug'
 import { resolve } from 'path'
-import deepCopy from 'json-deep-copy'
+import { readRendererAssets } from '../../src/app/lib/renderer-assets.js'
 
 const pack = JSON.parse(
   fs.readFileSync(resolve(import.meta.dirname, '../../package.json'), 'utf8')
@@ -47,6 +47,7 @@ const data = {
 const htmlContent = pug.render(pugContent, {
   filename: entryPug,
   ...data,
-  _global: deepCopy(data)
+  ...readRendererAssets(resolve(import.meta.dirname, '../..')),
+  _global: data
 })
 fs.writeFileSync(targetFilePath, htmlContent, 'utf8')
