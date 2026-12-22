@@ -43,11 +43,11 @@ function readLoginTheme () {
   }
 }
 
-function withLoginTheme (node, mode) {
+function withLoginTheme (node, mode, startupTheme) {
   const { config, antd } = loginThemes[mode]
   return (
     <ConfigProvider theme={antd}>
-      <UiTheme themeConfig={config} />
+      <UiTheme themeConfig={startupTheme ? { ...config, ...startupTheme } : config} />
       {node}
     </ConfigProvider>
   )
@@ -215,7 +215,7 @@ export default auto(function Login ({ store }) {
   }
 
   if (!store.authChecked) {
-    return withLoginTheme(renderLoading(), mode)
+    return withLoginTheme(renderLoading(), mode, window.et.startupTheme)
   } else if (!store.logined) {
     if (window.et.authEnabled && store.hasLoginForm !== undefined) {
       return withLoginTheme(renderLogin(), mode)

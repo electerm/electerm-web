@@ -43,3 +43,33 @@ test('closing an SFTP session while connecting cannot register it again', async 
     assert.equal(globalState.getSession(uid), undefined)
   }
 })
+
+test('a reconnect cannot give a pending file panel the previous SSH connection', async t => {
+  const terminalId = 'reused-tab'
+  t.after(() => globalState.removeSession(terminalId))
+  for (const err of [null, new Error('Subsystem refused')]) {
+    const files = new Sftp({ terminalId })
+    let complete
+    globalState.setSession(terminalId, { conn: { sftp (callback) { complete = callback } } })
+    const opening = files.connect({ terminalId })
+    globalState.setSession(terminalId, { conn: {} })
+    const end = t.mock.fn()
+    complete(err, { end })
+    await assert.rejects(opening, /SSH session disconnected/)
+    assert.equal(end.mock.callCount(), err ? 0 : 1)
+    assert.equal(files.sftp, undefined)
+    assert.equal(globalState.getSession(files.pid), undefined)
+  }
+})
+
+test('a request requiring SFTP never falls back to running a remote command', async t => {
+  const terminalId = 'no-subsystem'
+  const exec = t.mock.fn()
+  const error = Object.assign(new Error('Unrecognized packet'), { level: 'sftp-protocol' })
+  globalState.setSession(terminalId, { conn: { sftp: cb => cb(error), exec } })
+  t.after(() => globalState.removeSession(terminalId))
+  const files = new Sftp({ terminalId })
+  await assert.rejects(files.connect({ terminalId, requireSftp: true }), /Invalid SFTP handshake/)
+  assert.equal(exec.mock.callCount(), 0)
+  assert.equal(files.sftp, undefined)
+})

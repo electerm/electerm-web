@@ -6,7 +6,6 @@ import '../web-components/style-overide.styl'
 import '../electerm-react/css/mobile.styl'
 import '../web-components/web-api.js'
 import '../web-components/web-pre.js'
-import { get as _get } from 'lodash-es'
 
 const { isDev, version, cdn } = window.et
 const basePath = window.et.basePath || ''
@@ -72,11 +71,11 @@ async function load () {
     document.body.appendChild(rcs)
   }
   window.getLang = (lang = window.store?.config.language || 'en_us') => {
-    return _get(window.langMap, `[${lang}].lang`)
+    return window.langMap?.[lang]?.lang
   }
   window.translate = txt => {
     const lang = window.getLang()
-    const str = _get(lang, `[${txt}]`) || txt
+    const str = lang?.[txt] || txt
     return window.capitalizeFirstLetter(str)
   }
   await loadWorker()

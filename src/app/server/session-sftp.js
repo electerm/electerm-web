@@ -1,6 +1,7 @@
 /**
  * terminal/sftp/serial class
  */
+import { randomUUID } from 'node:crypto'
 import { promisify } from 'node:util'
 import generate from '../common/uid.js'
 import {
@@ -96,35 +97,39 @@ class SftpBase extends TerminalBase {
     if (this.closed) throw new Error('SFTP session closed')
     this.initOptions = initOptions
     this.transfers = {}
-    const terminalInst = globalState.getSession(initOptions.terminalId)
+    const { terminalId } = initOptions
+    const terminalInst = globalState.getSession(terminalId)
     const conn = terminalInst?.sessionChannels?.client || terminalInst?.conn
-    if (!conn) throw new Error('SSH session disconnected')
+    const disconnected = () => terminalInst.closed || globalState.getSession(terminalId) !== terminalInst
+    if (!conn || disconnected()) throw new Error('SSH session disconnected')
     this.client = conn
     this.enableSsh = initOptions.enableSsh
     this.opening = new AbortController()
     const timeout = Number(initOptions.readyTimeout) > 0 ? Number(initOptions.readyTimeout) : 15000
+    let sftp
     try {
-      const sftp = await openFileSubsystem(conn, timeout, this.opening.signal)
-      if (this.closed || terminalInst.closed) {
-        sftp.end()
-        throw new Error('SFTP session closed')
-      }
-      this.sftp = sftp
+      sftp = await openFileSubsystem(conn, timeout, this.opening.signal)
     } catch (err) {
-      if (this.closed || terminalInst.closed) throw err
+      if (this.closed || initOptions.requireSftp) throw err
+      if (disconnected()) throw new Error('SSH session disconnected')
       if (err instanceof SftpHandshakeError) {
         try {
           await checkFileExec(conn, timeout, this.opening.signal)
         } catch {
           throw err
         }
-        if (this.closed || terminalInst.closed) throw err
       }
-      this.initSshFsFallback(conn)
     } finally {
       this.opening = null
     }
 
+    // A reconnect can reuse the terminal ID during either asynchronous probe.
+    if (this.closed || disconnected()) {
+      sftp?.end()
+      throw new Error(this.closed ? 'SFTP session closed' : 'SSH session disconnected')
+    }
+    if (sftp) this.sftp = sftp
+    else this.initSshFsFallback(conn)
     globalState.setSession(this.pid, this)
     return 'ok'
   }
@@ -902,6 +907,39 @@ class SftpBase extends TerminalBase {
    */
   readFile (remotePath) {
     return this.withFileHandle(() => readRemoteFile(this.sftp, remotePath))
+  }
+
+  async uploadClipboardImage (base64) {
+    // The file pane's WebSocket can outlive its SFTP subsystem. Only
+    // return null before OPEN, so the caller can safely try a new channel.
+    const { sftp } = this
+    if (!sftp || this.isSshFsFallback || sftp.readable === false ||
+        (sftp.outgoing && sftp.outgoing.state !== 'open')) return null
+    if (typeof base64 !== 'string') throw new Error('Invalid clipboard PNG')
+    const png = Buffer.from(base64, 'base64')
+    if (png.toString('hex', 0, 8) !== '89504e470d0a1a0a') throw new Error('Invalid clipboard PNG')
+    const path = `/tmp/electerm-${randomUUID()}.png`
+    return this.withFileHandle(async () => {
+      // Only remove a partial upload if we created the file ourselves.
+      const handle = await promisify(sftp.open).call(sftp, path, 'wx', 0o600)
+      try {
+        try {
+          // The packet limit includes the request header and file handle.
+          const limit = sftp.getMaxWriteLength?.(handle) ?? 32 * 1024
+          if (limit <= 0) throw new Error('SFTP packet limit leaves no room for file data')
+          const write = promisify(sftp.write.bind(sftp))
+          for (let offset = 0; offset < png.length; offset += limit) {
+            await write(handle, png, offset, Math.min(limit, png.length - offset), offset)
+          }
+        } finally {
+          await promisify(sftp.close).call(sftp, handle)
+        }
+      } catch (err) {
+        await promisify(sftp.unlink).call(sftp, path).catch(() => {})
+        throw err
+      }
+      return path
+    })
   }
 
   /**

@@ -1,3 +1,10 @@
+import os from 'node:os'
+
+// Legacy Windows consoles render ESC as a visible character, breaking OSC 633.
+export function supportsLocalShellIntegration (platform = process.platform, release = os.release()) {
+  return platform !== 'win32' || Number(release.split('.')[0]) >= 10
+}
+
 function getModulePath (type) {
   return `./session-${type}.js`
 }

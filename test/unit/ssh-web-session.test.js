@@ -278,6 +278,25 @@ test('the web client can manage a live SSH tunnel and receives final output befo
   assert.equal(Buffer.concat(frames.slice(0, exit).filter(Buffer.isBuffer)).toString(), 'last line')
   await assert.rejects(manage('list'), /SSH session disconnected/)
   await assert.rejects(share(sshPageOwner, shareToken), /unavailable/)
+  await t.test('late file requests receive errors against the original request ID', async () => {
+    const id = 'late-files'
+    const files = connect('/sftp/' + id)
+    await once(files, 'open')
+    const open = async uid => {
+      const reply = once(files, 'message')
+      files.send(JSON.stringify({
+        action: 'sftp-func', id, uid, func: 'connect', args: [{ terminalId: pid }]
+      }))
+      const result = JSON.parse((await reply)[0])
+      assert.equal(result.id, uid)
+      return result.error.message
+    }
+    assert.equal(await open('missing'), 'File session unavailable')
+    files.send(JSON.stringify({ action: 'sftp-new', id, terminalId: pid }))
+    assert.equal(await open('disconnected'), 'SSH session disconnected')
+    files.close()
+    await once(files, 'close')
+  })
   const output = once(other, 'message')
   siblingShell.write('still connected')
   assert.equal((await output)[0].toString(), 'still connected')

@@ -101,8 +101,13 @@ const run = async (cmd) => {
       '--login': true
     }
   })
-  return ps.invokeCommand(cmd)
-    .then(s => s.stdout.toString())
+  try {
+    const { stdout } = await ps.invokeCommand(cmd)
+    return stdout.toString()
+  } finally {
+    // node-bash keeps the login shell alive until explicitly disposed.
+    await ps.dispose().catch(() => {})
+  }
 }
 
 /**

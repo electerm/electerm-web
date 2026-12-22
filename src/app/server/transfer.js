@@ -5,7 +5,7 @@
 import fs from 'fs'
 import _ from 'lodash'
 import log from '../common/log.js'
-import * as tar from 'tar'
+import * as tar from '../lib/tar-stream.js'
 import { Transfer as Ssh2ScpTransfer } from 'ssh2-scp/transfer'
 import { FolderTransfer } from 'ssh2-scp/folder-transfer'
 import { createSessionChannels } from './session-ssh/session-channels.js'

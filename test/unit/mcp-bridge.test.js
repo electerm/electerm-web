@@ -4,11 +4,16 @@ import { test } from 'node:test'
 import globalState from '../../src/app/server/global-state.js'
 import { ElectermMCPServer } from '../../src/app/widgets/widget-mcp-server.js'
 import dangerousFields from '../../src/app/common/dangerous-session-fields.js'
-import { DANGEROUS_SESSION_FIELDS } from '../../src/client/electerm-react/common/parse-quick-connect.js'
+import { DANGEROUS_SESSION_FIELDS, parseQuickConnect } from '../../src/client/electerm-react/common/parse-quick-connect.js'
 
-test('MCP and Quick Connect both exclude watchers from untrusted session options', () => {
+test('MCP and Quick Connect exclude watchers and X11 from untrusted sessions', () => {
   assert.ok(dangerousFields.includes('watchers'))
+  assert.ok(dangerousFields.includes('x11'))
   assert.deepEqual(dangerousFields, DANGEROUS_SESSION_FIELDS)
+  const opts = { x11: true, connectionHoppings: [{ host: 'jump', x11: true }] }
+  const parsed = parseQuickConnect('ssh://host?opts=' + encodeURIComponent(JSON.stringify(opts)))
+  assert.equal(parsed.x11, undefined)
+  assert.deepEqual(parsed.connectionHoppings, [{ host: 'jump' }])
 })
 
 function connectPage (t) {

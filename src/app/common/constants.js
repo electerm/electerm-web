@@ -27,5 +27,6 @@ export const instSftpKeys = [
   'mv',
   'cp',
   'readFile',
+  'uploadClipboardImage',
   'writeFile'
 ]

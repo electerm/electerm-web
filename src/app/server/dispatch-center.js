@@ -137,34 +137,20 @@ export function initWs (app) {
       } else if (action === 'sftp-func') {
         const { id, args, func, uid } = msg
         const inst = sftp(id)
-        if (inst) {
-          if (!instSftpKeys.includes(func) || typeof inst[func] !== 'function') {
-            ws.s({
-              id: uid,
-              error: {
-                message: 'invalid sftp function: ' + func,
-                stack: ''
-              }
-            })
-            return
-          }
-          inst[func](...args)
-            .then(data => {
-              ws.s({
-                id: uid,
-                data
-              })
-            })
-            .catch(err => {
-              ws.s({
-                id: uid,
-                error: {
-                  message: err.message,
-                  stack: err.stack
-                }
-              })
-            })
+        if (!inst) {
+          ws.s({ id: uid, error: { message: 'File session unavailable' } })
+          return
         }
+        if (!instSftpKeys.includes(func) || typeof inst[func] !== 'function') {
+          ws.s({ id: uid, error: { message: 'invalid sftp function: ' + func, stack: '' } })
+          return
+        }
+        inst[func](...args)
+          .then(data => ws.s({ id: uid, data }))
+          .catch(err => ws.s({
+            id: uid,
+            error: { message: err.message, stack: err.stack }
+          }))
       } else if (action === 'sftp-destroy') {
         const { id } = msg
         ws.close()

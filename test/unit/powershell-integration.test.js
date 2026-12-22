@@ -10,6 +10,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { localShellArgs } from '../../src/app/server/session-local.js'
 import * as shared from '../../src/app/common/powershell-integration.js'
 
 const loadClient = () => import('../../src/client/electerm-react/common/powershell-integration.js')
@@ -179,6 +180,23 @@ describe('the two copies of the module', () => {
 })
 
 describe('the local session', () => {
+  test('keeps the original PowerShell arguments on legacy Windows consoles', () => {
+    const args = ['-NoLogo', '-NoProfile']
+    for (const shell of ['powershell.exe', 'pwsh.exe']) {
+      for (const release of ['6.1.7601', '6.3.9600']) {
+        assert.deepEqual(localShellArgs(shell, args, 'win32', release), args)
+      }
+      assert.deepEqual(
+        localShellArgs(shell, args, 'win32', '10.0.22631'),
+        shared.getPowerShellSpawnArgs(shell, args)
+      )
+    }
+    assert.deepEqual(
+      localShellArgs('/usr/bin/pwsh', args, 'linux', '6.1.0'),
+      shared.getPowerShellSpawnArgs('/usr/bin/pwsh', args)
+    )
+  })
+
   test('spawns the platform shell with the integration', () => {
     const src = read('src/app/server/session-local.js')
     assert.match(

@@ -8,7 +8,7 @@ html
     title #{siteName}
     style.
       body {
-        background: #000;
+        background: var(--main, #141314);
       }
       #content-loading {
         position: fixed;
@@ -16,7 +16,7 @@ html
         top: 0;
         width: 100%;
         height: 100%;
-        background: #141314;
+        background: var(--main, #141314);
         display: flex;
         flex-direction: column;
         justify-content: center;
@@ -32,20 +32,44 @@ html
         transition: all 1s ease-in-out;
         z-index: 5;
       }
+    - const logo = basePath + '/images/electerm.png?ver=' + version
     - if (!isDev)
-      link(rel='stylesheet', href=basePath + '/css/style-' + version + '.css')
-      style(id='theme-css').
-      style(id='custom-css').
+      link(rel='preload', as='image', href=logo)
+      each file in preloadChunks || []
+        link(rel='modulepreload', href=cdn + '/' + file)
+    script.
+      window.et = !{JSON.stringify(_global).replace(/</g, '\\u003c')}
+    //- The public login page cannot fetch a user's theme before authentication.
+    script.
+      {
+        let palette, light
+        try {
+          palette = JSON.parse(sessionStorage.getItem('electermWebTheme:' + (window.et.basePath || '')))
+        } catch {}
+        try {
+          light = localStorage.getItem('electermWebLoginTheme') === 'light'
+        } catch {}
+        const colors = light ? { main: '#ededed', 'main-dark': '#cccccc', text: '#555' } : {}
+        for (const key of ['main', 'main-dark', 'text']) {
+          const color = palette?.[key]
+          if (typeof color === 'string' && /^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(color)) {
+            colors[key] = color
+          }
+          if (colors[key]) document.documentElement.style.setProperty('--' + key, colors[key])
+        }
+        window.et.startupTheme = colors
+      }
+    - if (!isDev)
+      each file in styles || []
+        link(rel='stylesheet', href=cdn + '/' + file)
   body
-    - if (isDev)
-      style(id='theme-css').
-      style(id='custom-css').
+    //- User and widget styles stay after styles loaded by lazy panels.
+    style(id='theme-css').
+    style(id='custom-css').
     #container
     #content-loading
       .morph-shape.iblock.pd3
-        img.iblock.logo-filter(src=basePath + '/images/electerm.png', alt='', height=80)
-    script.
-      window.et = !{JSON.stringify(_global).replace(/</g, '\\u003c')}
+        img.iblock.logo-filter(src=logo, alt='', height=80)
     - var url = basePath + '/src/client/entry-web/basic.js'
     - if (isDev)
       //- script(src=basePath + '/external/react.development.js?' + version)
