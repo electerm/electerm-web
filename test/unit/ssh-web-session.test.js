@@ -200,11 +200,12 @@ test('the web client can manage a live SSH tunnel and receives final output befo
     }
     files.send(JSON.stringify({ action: 'sftp-new', id, terminalId: pid }))
     const account = await call('connect', { terminalId: pid }, { returnAccount: true })
-    assert.deepEqual(account, { username: 'user', listPage: true })
+    assert.deepEqual(account, { username: 'user', listPage: true, discardDirectory: true })
     const first = await call('listPage', '/')
     assert.equal(first.items.length, 160)
     assert.ok(first.cursor)
     assert.equal(await call('acceptDirectory', first.cursor), true)
+    assert.equal(await call('discardDirectory', first.cursor), false)
     const last = await call('listPage', '/', first.cursor)
     assert.equal(last.items[0].name, '2-0')
     assert.equal(last.cursor, null)

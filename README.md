@@ -28,7 +28,7 @@ electerm is an open-source terminal that supports SSH, SFTP, Telnet, serial conn
 </p>
 
 <p>
-  <a href="https://electerm.org/#windows-win7">Windows&nbsp;7</a>&nbsp;·&nbsp;<a href="https://electerm.org/#mac">macOS&nbsp;10.15+</a>
+  <a href="https://electerm.org/#windows-win7">Windows&nbsp;7</a>&nbsp;·&nbsp;<a href="https://electerm.org/#mac-old">macOS&nbsp;10.15+</a>
   &emsp;
   <a href="https://electerm.org/#linux-x86_64_legacy">Ubuntu&nbsp;18.04</a>&nbsp;·&nbsp;<a href="https://electerm.org/#linux-x86_64_legacy">UOS</a>&nbsp;·&nbsp;<a href="https://electerm.org/#linux-x86_64_legacy">Kylin</a>
   &emsp;
@@ -37,10 +37,10 @@ electerm is an open-source terminal that supports SSH, SFTP, Telnet, serial conn
 
 <p>
   <a href="https://electerm.org">Home</a> ·
+  <a href="https://demo.electerm.org">Demo</a> ·
   <a href="https://docs.electerm.org">Docs</a> ·
   <a href="https://theme.electerm.org">Theme</a> ·
   <a href="https://github.com/electerm/electerm-web-docker">Docker</a> ·
-  <a href="https://demo.electerm.org">Demo</a> ·
   <a href="https://www.microsoft.com/store/apps/9NCN7272GTFF">Microsoft&nbsp;Store</a> ·
   <a href="https://apps.apple.com/us/app/electerm/id6792971552">App&nbsp;Store</a> ·
   <a href="https://play.google.com/store/apps/details?id=org.electerm.electerm">Google&nbsp;Play</a> ·
@@ -64,7 +64,8 @@ electerm is an open-source terminal that supports SSH, SFTP, Telnet, serial conn
 ## Features
 
 - Works as a terminal/file manager, ssh/sftp/ftp/telnet/serialport/RDP/VNC/Spice client
-- 🇺🇸 🇨🇳 🇧🇷 🇷🇺 🇪🇸 🇫🇷 🇹🇷 🇭🇰 🇯🇵 🇸🇦 🇩🇪 🇰🇷 Multi-language support([electerm-locales](https://github.com/electerm/electerm-locales), contributions/fixes welcome)
+- [Electerm Remote viewer](#electerm-remote-viewer) for connecting to an Electerm desktop on your LAN
+- 🇺🇸 🇨🇳 🇧🇷 🇷🇺 🇪🇸 🇫🇷 🇹🇷 🇭🇰 🇯🇵 🇸🇦 🇩🇪 🇰🇷 🇮🇩 🇵🇱 🇭🇺 🇺🇦 🇸🇪 Multi-language support([electerm-locales](https://github.com/electerm/electerm-locales), contributions/fixes welcome)
 - Double click to directly edit (small) remote files.
 - All kind of auth methods: publicKey, password, ssh agent, certificates, otp, netbird etc.
 - Support Zmodem(rz, sz), and [Trzsz](https://github.com/trzsz/trzsz)(trz/tsz).
@@ -165,23 +166,21 @@ Check [electerm-web-docker](https://github.com/electerm/electerm-web-docker)
 # tested in ubuntu16.04+/mac os 10.13+ only
 # needs nodejs/npm, suggest using nvm to install nodejs/npm
 # https://github.com/creationix/nvm
-# with nodejs 22.x
+# with Node.js 24 or later
 
 git clone git@github.com:electerm/electerm-web.git
 cd electerm-web
-cp .sample.env .env
+npm i # creates .env from .sample.env if missing
 # To require login, set ENABLE_AUTH=1 and a unique SERVER_PASS in .env.
-# edit DB_PATH to set db path, default path ./database
+# edit DB_PATH to set db path, default path ./data
 # to use same data as desktop electerm
 # for Mac OS DB_PATH="/Users/<your-user-name>/Library/Application Support/electerm"
 # for Linux OS DB_PATH="/home/<your-user-name>/.config/electerm"
 # for Windows OS DB_PATH="C:\\Users\\<your-user-name>\\AppData\\Roaming\\electerm"
 # edit DB_TYPE to choose db implementation, default sqlite
 # DB_TYPE=custom uses your own db from config.js, see config.sample.js
-npm config set legacy-peer-deps true
-npm i
 
-# start webpack dev server
+# start Vite dev server
 npm start
 
 # in a separate terminal session run app
@@ -231,6 +230,12 @@ For remote access, terminate TLS at the proxy and restrict access to the backend
 Sessions live in the server process. They expire after 30 minutes of inactivity or 12 hours total. Logout ends the session and closes its WebSockets. Restarting the process signs everyone out. When login is enabled, reload the page and sign in with your existing `SERVER_PASS`. Keep your existing data directory and configuration. The app ignores `SERVER_SECRET` and `TOKEN_EXPIRED_TIME`, so you can leave them in place. Clients using the former JWT API need to adopt cookie sessions.
 
 Leave `ENABLE_AUTH` unset or empty for open access. Anyone who can reach the app can use it without signing in. Any nonempty value (including `0` or `false`) enables password login, as in previous releases.
+
+### Electerm Remote viewer
+
+Start sharing in the Electerm desktop app. Open Electerm Web over HTTPS or on localhost in a WebRTC-capable browser. Select an **Electerm Remote** bookmark, or paste a link such as `electerm-remote://192.168.1.10:7443` into Quick Connect. Enter the desktop's temporary or static password when prompted. Closing the tab disconnects the viewer. Hosting is available in the desktop app only.
+
+Use a trusted web server. It receives the remote password over the app's WebSocket and authenticates to the desktop using OPAQUE over TLS. The server must reach the desktop's private IPv4 address on the signaling port (default TCP 7443). Loopback addresses refer to the web server. The browser also needs direct WebRTC connectivity to the desktop for video and input. A reverse proxy for the web app alone cannot relay that traffic.
 
 ### Login extensions
 

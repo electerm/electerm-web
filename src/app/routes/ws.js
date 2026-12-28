@@ -1,9 +1,10 @@
 import log from '../common/log.js'
 import uid from '../common/uid.js'
 import expressWs from 'express-ws'
-import { supportsLocalCwd, watchLocalCwd } from '../server/local-cwd.js'
+import { supportsLocalCwd, watchLocalCwd, replyStartupLocalCwd } from '../server/local-cwd.js'
 import { normalizeExitStatus } from '../common/exit-status.js'
 import { initWs } from '../server/dispatch-center.js'
+import { remoteViewer } from '../server/remote-viewer.js'
 import {
   terminals
 } from '../server/remote-common.js'
@@ -66,6 +67,7 @@ export function wsRoutes (app, auth) {
   // listen can be handled instead of turning into an uncaughtException.
   app.getWss = wsInstance.getWss
   app.getWss().prependListener('connection', auth.trackSocket)
+  app.ws('/remote-viewer/connect', remoteViewer)
   app.ws('/spice/:pid', function (ws, req) {
     const { query } = req
     const { pid } = req.params
@@ -401,6 +403,10 @@ export function wsRoutes (app, auth) {
               }
               return
             }
+            if (parsed.action === 'get-local-cwd') {
+              replyStartupLocalCwd(term, ws, parsed).catch(err => log.error(err))
+              return
+            }
             if (parsed.action === 'follow-local-cwd') {
               cwdWatcher?.close()
               cwdWatcher = null
@@ -432,6 +438,7 @@ export function wsRoutes (app, auth) {
             // Not JSON, treat as regular terminal input
           }
         }
+        zmodemManager.handleUserInput(transferId, msg)
         term.write(msg)
       } catch (ex) {
         log.error(ex)

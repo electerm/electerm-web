@@ -1,6 +1,9 @@
 import pkg from 'shelljs'
+import { createLocalEnv } from './create-local-env.js'
 
 const { echo, rm, cp } = pkg
+
+createLocalEnv(process.cwd())
 
 echo('install required modules')
 

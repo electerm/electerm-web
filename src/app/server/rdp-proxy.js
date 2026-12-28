@@ -2,6 +2,7 @@ import net from 'net'
 import tls from 'tls'
 import log from '../common/log.js'
 import proxySock from './socks.js'
+import formatHostPort from '../common/format-host-port.js'
 
 // Debug prefix for all RDP proxy messages
 const LOG_PREFIX = '[RDP-PROXY]'
@@ -785,7 +786,7 @@ function handleConnection (ws, options = {}, bufferedMessages = []) {
       }
 
       // Step 6: Build and send RDCleanPath response
-      const serverAddr = `${host}:${port}`
+      const serverAddr = formatHostPort(host, port)
       const responsePdu = buildRDCleanPathResponse(serverAddr, x224Response, certChain)
       log.debug(`${LOG_PREFIX} Sending RDCleanPath response (${responsePdu.length} bytes) to browser`)
       ws.send(responsePdu)

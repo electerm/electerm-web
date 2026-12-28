@@ -38,7 +38,7 @@ function PlatformLinks ({ lang }) {
   const icons = window.et.url('/platforms.svg')
   const details = [
     ['Windows 7', 'windows-win7'],
-    ['macOS 10.15+', 'mac'],
+    ['macOS 10.15+', 'mac-old'],
     ['Ubuntu 18.04', 'linux-x86_64_legacy'],
     ['UOS', 'linux-x86_64_legacy'],
     [t.kylin, 'linux-x86_64_legacy'],

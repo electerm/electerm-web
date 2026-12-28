@@ -1,6 +1,9 @@
 import { availableAgentKeys, signingIdentities, discoveredSigningIdentities } from './signing-identities.js'
 import { createHostVerifier } from '../ssh-known-hosts.js'
-import { askAccountPassword, credentialPrompt, isLikely2FAPrompts } from './prompts.js'
+import {
+  askAccountPassword, isPasswordField, credentialPrompt, isLikely2FAPrompts,
+  passwordPrompt, combinedPasswordPrompt, prepareBookmarkPassword
+} from './prompts.js'
 import { enableX11Forwarding } from '../x11.js'
 
 function authOrder (options) {
@@ -90,16 +93,24 @@ function authentication (options, passwordState, passwordPromptId, requestPasswo
   }
   return {
     nextMethod,
+    // Like the password method, a keyboard answer only counts if this
+    // method succeeds. nextMethod clears it on rejection and retains it
+    // on partial success. Later OTP rounds stay within the same method.
+    recordKeyboardPassword (promptId) {
+      lastPasswordPrompt = promptId
+    },
     authenticatedPasswordPrompt () {
       return acceptedPasswordPrompt || lastPasswordPrompt
+    },
+    discoveredKeyAccepted () {
+      return acceptedDiscoveredKey
     },
 
     // Only restart a combined password/code exchange when we sent the password
     // method and it failed outright. A code-only challenge belongs to this login.
     shouldRetryWithoutPassword (prompts, keywords) {
       return passwordAttempted && !partiallyAuthenticated && options.password &&
-        isLikely2FAPrompts(prompts, keywords) &&
-        prompts.some(p => !p.echo && (p.prompt || '').toLowerCase().includes('password'))
+        isLikely2FAPrompts(prompts, keywords) && prompts.some(isPasswordField)
     }
   }
 }
@@ -146,7 +157,7 @@ export function handshake (session, conn, connectOptions, target, settings) {
         return
       }
       const prompt = credentialPrompt('passphrase for ' + file, 'passphrase')
-      const [answer] = await session.prompts.ask(prompt, null, conn, interactiveValues)
+      const [answer] = await session.prompts.ask(prompt, null, conn, settings)
       return answer
     }
     discoveredKeys = discoveredSigningIdentities(options.discoverSigningKeys, askPassphrase)
@@ -170,14 +181,29 @@ export function handshake (session, conn, connectOptions, target, settings) {
 
     async function answerKeyboard (name, instructions, instructionsLang, prompts, finish) {
       if (disconnected) return
+      const prompt = { name, instructions, instructionsLang, prompts }
+      // A retry can repeat just the field label, dropping the original
+      // instructions to append a code. Keep this decision per endpoint.
+      if (combinedPasswordPrompt(prompt, keyword2FA)) {
+        passwordState.combinedPassword = true
+        auth.recordKeyboardPassword(undefined)
+      }
       if (ignoreKeyboardInteractive) {
         return finish((prompts || []).map((_, i) => i === 0 ? (options.password || '') : ''))
       }
       if (allowMfaRetry && auth.shouldRetryWithoutPassword(prompts, keyword2FA)) {
         throw new Error('2FA_RETRY')
       }
-      const prompt = { name, instructions, instructionsLang, prompts }
-      const answers = await session.prompts.ask(prompt, savedPassword, conn, interactiveValues)
+      // PAM can ask for a reusable password in a keyboard-interactive round.
+      // Only offer saving for a single account question at the bookmark endpoint.
+      const passwordQuestion = !passwordState.combinedPassword && passwordPrompt(prompt, keyword2FA)
+      const promptId = passwordQuestion && !savedPassword
+        ? prepareBookmarkPassword(session, prompt, options.username, settings, auth.discoveredKeyAccepted())
+        : undefined
+      const answers = await session.prompts.ask(prompt, savedPassword, conn, settings, promptId)
+      if (passwordQuestion && !interactiveValues) {
+        auth.recordKeyboardPassword(savedPassword ? passwordPromptId : promptId)
+      }
       if (!disconnected) finish(answers)
     }
 

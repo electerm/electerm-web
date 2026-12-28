@@ -2,7 +2,7 @@
 // The renderer never supplies an OS pid. Job control can be off, or a short-
 // lived foreground job can exit mid-read; in either case use the owning shell.
 import { execFile } from 'node:child_process'
-import { readFile, readlink } from 'node:fs/promises'
+import { readFile, readlink, realpath } from 'node:fs/promises'
 import { promisify } from 'node:util'
 
 const run = promisify(execFile)
@@ -73,4 +73,30 @@ function watchLocalCwd (pid, publish) {
   }
 }
 
-export { supportsLocalCwd, watchLocalCwd }
+// One-shot query after the first prompt: unlike the background watcher, this
+// reads now, after the shell's startup files have had a chance to change cwd.
+// The OS pid is always taken from this session, never from the client.
+async function replyStartupLocalCwd (term, socket, request) {
+  if (typeof request.requestId !== 'string' || !request.requestId || request.requestId.length > 64 ||
+      socket.readyState !== 1) return
+  let cwd = ''
+  if (term.isLocal && supportsLocalCwd) {
+    cwd = await readLocalCwd(term.term.pid).catch(() => '') || ''
+    // Keep a requested alias (e.g. /tmp on macOS) only when both paths
+    // resolve to the same physical directory.
+    const requested = request.directory
+    if (cwd && typeof requested === 'string' && requested.startsWith('/') &&
+        requested.length <= 4096 && !/\p{Cc}/u.test(requested) && requested !== cwd) {
+      const [currentPath, requestedPath] = await Promise.all([
+        realpath(cwd).catch(() => ''),
+        realpath(requested).catch(() => '')
+      ])
+      if (currentPath && currentPath === requestedPath) cwd = requested
+    }
+  }
+  if (socket.readyState === 1) {
+    socket.s({ action: 'local-cwd-response', requestId: request.requestId, cwd })
+  }
+}
+
+export { supportsLocalCwd, watchLocalCwd, replyStartupLocalCwd }

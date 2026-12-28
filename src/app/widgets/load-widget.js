@@ -17,7 +17,7 @@ import {
   importUserWidgetModule,
   getUserWidgetDir
 } from './user-widget.js'
-import { importWidgetFromRegistry } from './widget-registry.js'
+import { importWidgetFromRegistry } from './user-widget-registry.js'
 import { isValidWidgetId, resolveUserWidgetDir, isInside } from './paths.js'
 import { sanitizeAIConfig } from './ai-config.js'
 import * as widgetApi from './api.js'
@@ -582,7 +582,7 @@ function importWidget (srcDir, overwrite) {
 }
 
 // Install from a git host: `owner/repo`, a GitHub/AtomGit URL, `owner/repo#ref`
-// or a folder inside the repo (see ./widget-source.js)
+// or a folder inside the repo (see ./user-widget-source.js)
 function importWidgetFromUrl (input, overwrite) {
   return importUserWidgetFromSource(input, overwrite)
 }

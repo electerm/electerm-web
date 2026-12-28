@@ -63,7 +63,7 @@ class SftpBase extends TerminalBase {
     if (!returnAccount) return result
     // Replacing a partial listing briefly needs two open directories.
     const listPage = !this.isSshFsFallback && Number(this.sftp.maxOpenHandles) !== 1
-    return { username: this.client.config.username, listPage }
+    return { username: this.client.config.username, listPage, discardDirectory: listPage }
   }
 
   applySshFsOverride = (sshFs) => {
@@ -575,6 +575,15 @@ class SftpBase extends TerminalBase {
     this.releasedDirectory = null
     this.pendingDirectory = null
     this.releaseIdleDirectory()
+    return true
+  }
+
+  // A local navigation can supersede a paired read without sending
+  // another OPENDIR. Release only that unaccepted page's handle.
+  async discardDirectory (cursor) {
+    const next = this.pendingDirectory
+    if (!cursor || next?.cursor !== cursor || next.reading) return false
+    this.closeDirectory(next)
     return true
   }
 

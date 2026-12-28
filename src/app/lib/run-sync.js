@@ -58,7 +58,7 @@ const globs = {
   checkDbUpgrade,
   doUpgrade,
   loadSshConfig: async () => (await import('./ssh-config.js')).loadSshConfig(),
-  listItermThemes: async () => (await import('./iterm-theme.js')).listItermThemes(),
+  listItermThemes: lazy(() => import('./iterm-theme.js'), 'listItermThemes'),
   init,
   initCommandLine: () => Promise.resolve(0),
   getInitTime: () => {

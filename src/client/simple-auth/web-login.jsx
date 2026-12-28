@@ -14,6 +14,7 @@ import {
   Loading3QuartersOutlined
 } from '@ant-design/icons'
 import Main from '../electerm-react/components/main/main.jsx'
+import { dismissLoading } from '../electerm-react/common/dismiss-loading.js'
 import UiTheme from '../electerm-react/components/main/ui-theme'
 import LoginSceneBoundary from './login-scene-boundary.jsx'
 import { loginLang, loginText, setLoginLang } from './login-i18n'
@@ -137,7 +138,7 @@ export default auto(function Login ({ store }) {
   // the wire. No hero/spinner-inside-a-page here: the point is that neither the
   // scene nor its chunk is referenced until we know we need it.
   const renderLoading = () => (
-    <div className='login-loading'>
+    <div className='login-loading' ref={dismissLoading}>
       <Loading3QuartersOutlined spin />
     </div>
   )

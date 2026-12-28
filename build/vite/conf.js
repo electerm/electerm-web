@@ -4,6 +4,7 @@ import { cwd, version } from './common.js'
 import { resolve } from 'path'
 import def from './def.js'
 import settingsExtensions from './settings-extensions.js'
+import remoteViewer from './remote-viewer.js'
 
 function buildInput () {
   return {
@@ -20,6 +21,7 @@ export default defineConfig({
   plugins: [
     // commonjs(),
     settingsExtensions(),
+    remoteViewer(),
     react({ include: /\.(mdx|js|jsx|ts|tsx|mjs)$/ })
   ],
   define: def,
@@ -34,6 +36,8 @@ export default defineConfig({
     alias: {
       'ironrdp-wasm': resolve(cwd, 'node_modules/ironrdp-wasm/pkg/rdp_client.js'),
       '@novnc/novnc/core/rfb': resolve(cwd, 'node_modules/@novnc/novnc/core/rfb.js'),
+      // VncSession expects a synchronous clipboard. Browsers read it asynchronously.
+      './clipboard-sync.js': resolve(cwd, 'src/client/web-components/vnc-clipboard.js'),
       // @xterm/addon-ligatures bundles lru-cache@11, which calls
       // channel()/tracingChannel() from node:diagnostics_channel at import time.
       // In the renderer (browser) context Vite stubs Node builtins and the call

@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import * as tar from 'tar'
-import { downloadSource, parseWidgetSource } from '../../src/app/widgets/widget-source.js'
+import { downloadSource, parseWidgetSource } from '../../src/app/widgets/user-widget-source.js'
 
 test('widget archives strip the wrapper, exclude links, and finish writing before returning', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'electerm-widget-archive-'))

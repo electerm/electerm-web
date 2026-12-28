@@ -1,6 +1,6 @@
 {
   "name": "electerm-web",
-  "version": "6.8.9",
+  "version": "7.0.6",
   "description": "Running electerm in as web app",
   "main": "src/app/app.js",
   "type": "module",
@@ -48,7 +48,7 @@
   "preferGlobal": true,
   "devDependencies": {
     "@ant-design/icons": "^6.2.5",
-    "@electerm/electerm-react": "6.8.9",
+    "@electerm/electerm-react": "7.0.6",
     "@electerm/electerm-resource": "2.2.1",
     "@fontsource/maple-mono": "^5.2.6",
     "@novnc/novnc": "^1.7.0",
@@ -63,7 +63,7 @@
     "@xterm/addon-unicode11": "0.10.0-beta.292",
     "@xterm/addon-web-links": "0.13.0-beta.292",
     "@xterm/addon-webgl": "0.20.0-beta.291",
-    "@xterm/xterm": "npm:@electerm/xterm@6.1.0-beta.292-electerm.8",
+    "@xterm/xterm": "npm:@electerm/xterm@6.1.0-beta.292-electerm.10",
     "antd": "^6.5.1",
     "classnames": "2.5.1",
     "cross-env": "7.0.3",
@@ -76,6 +76,7 @@
     "ironrdp-wasm": "^1.3.0",
     "lodash-es": "^4.18.1",
     "manate": "^2.0.3",
+    "node-forge": "1.4.5",
     "react": "^19.2.6",
     "react-diff-viewer-continued": "^4.4.0",
     "react-dom": "^19.2.6",
@@ -87,15 +88,16 @@
     "standard": "^17.1.2",
     "stylus": "^0.64.0",
     "three": "^0.186.1",
-    "vite": "^8.3.5"
+    "vite": "^8.3.8"
   },
   "dependencies": {
-    "@electerm/electerm-locales": "2.5.15",
+    "@electerm/electerm-locales": "2.6.0",
     "@electerm/electerm-themes": "2.0.0",
     "@electerm/ftp-srv": "^1.1.0",
     "@electerm/ssh2": "1.26.1",
+    "@serenity-kit/opaque": "1.1.0",
     "@xterm/headless": "6.1.0-beta.292",
-    "axios": "1.20.0",
+    "axios": "1.23.0",
     "basic-ftp": "6.2.6",
     "dayjs": "^1.11.21",
     "diffie-hellman": "^5.0.3",
@@ -125,7 +127,7 @@
     "socks-proxy-agent": "8.0.1",
     "socksv5-server": "^1.0.2",
     "ssh-config-loader": "1.1.2",
-    "ssh2-scp": "3.3.2",
+    "ssh2-scp": "3.3.3",
     "tar": "8.1.9",
     "tinyglobby": "0.2.17",
     "trzsz2": "2.0.1",
@@ -138,7 +140,7 @@
     "form-data": "^4.0.6",
     "fast-uri": "^3.1.8",
     "js-yaml": "^4.3.2",
-    "@xmldom/xmldom": "^0.8.15",
+    "@xmldom/xmldom@0.8": "^0.8.15",
     "browserslist": "^4.28.7",
     "baseline-browser-mapping": "^2.11.0",
     "postcss": "^8.5.23",
@@ -152,12 +154,20 @@
     "brace-expansion@1": "1.1.21",
     "brace-expansion@2": "2.1.7",
     "brace-expansion@5": "5.0.12",
-    "minimatch@10": "^11.0.5",
+    "cross-spawn@7": "^7.1.2",
+    "semver@5": "^5.7.3",
+    "semver@6": "^6.3.2",
+    "semver@7": "^7.8.6",
+    "tar@>=7 <9": "$tar",
+    "node-gyp": {
+      "tar@7": "7.5.24"
+    },
+    "minimatch@10": "^11.0.22",
     "stylus": {
-      "glob": "^14.0.6"
+      "glob": "14.0.9"
     },
     "express-ws": {
-      "ws": "^7.5.13"
+      "ws": "^7.5.16"
     }
   },
   "files": [

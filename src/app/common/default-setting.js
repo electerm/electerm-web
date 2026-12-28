@@ -84,6 +84,7 @@ export default {
   autoReconnectTerminal: false,
   dragDropBehavior: 'ask',
   switchTabOnHover: false,
+  tabSwitchingOrder: 'sequential',
   tabDoubleClickAction: 'duplicate',
   autoDistributeTabsWhenLayoutChange: false,
   disableShortcutBar: false,

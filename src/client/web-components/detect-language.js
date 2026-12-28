@@ -10,11 +10,43 @@
  * The matching patterns are not duplicated here: every locale shipped in
  * @electerm/electerm-locales carries a `match` regex for exactly this job
  * (`zh_cn` -> `zh(-|_)cn|zh(-|_)mo|zh(-|_)sg`), and the whole list already
- * reaches the client as `init().langs` -- the settings dropdown renders it. So
+ * ships in the locale index used by the settings dropdown. So
  * this module stays dependency-free and only needs that list passed in.
  */
 
 export const defaultLanguage = 'en_us'
+
+export async function loadWebLanguage (store, langs, load) {
+  do {
+    const config = store._config
+    if (!langs.some(item => item.id === config.language)) {
+      config.language = detectLanguage(navigator.languages || navigator.language, langs)
+    }
+    const { language } = config
+    const { id, locale } = await loadDictionary(language, load)
+    if (store._config.language === language) {
+      window.langMap = { [id]: locale }
+      store.activeLanguage = id
+      return
+    }
+    // Settings are usable during startup. Follow the latest choice until
+    // the first dictionary is installed. Later changes start their own loads.
+  } while (!store.activeLanguage)
+}
+
+// A failed dictionary request must not block loading bookmarks or sessions.
+// Keep this fallback separate from the user's saved language preference.
+export async function loadDictionary (language, load) {
+  for (const id of new Set([language, defaultLanguage])) {
+    try {
+      return { id, locale: await load(id) }
+    } catch (err) {
+      console.warn('Could not load language ' + id, err)
+    }
+  }
+  // window.translate falls back to the label key for missing entries.
+  return { id: defaultLanguage, locale: { lang: {} } }
+}
 
 // anchored per candidate tag: `^en$` must not match `en_gb`, or every English
 // region would collapse into en_us before its own locale gets a chance
@@ -82,7 +114,7 @@ function matchLocale (matchers, tag) {
 /**
  * @param {string|string[]} preferences navigator.languages (ordered), or a
  * single tag such as navigator.language
- * @param {Array<{id: string, match: string}>} langs init().langs
+ * @param {Array<{id: string, match: string}>} langs locale index
  * @returns {string} electerm locale id, e.g. 'zh_cn'
  */
 export function detectLanguage (preferences, langs) {

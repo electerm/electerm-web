@@ -36,6 +36,7 @@ function decodeBase64String (base64String) {
 }
 
 window.log = window.console
+let clipboardRevision = 0
 
 window.pre = {
   resolve: (...args) => {
@@ -57,9 +58,11 @@ window.pre = {
   readClipboard: () => {
     return window.et.clipboard || ''
   },
+  getClipboardRevision: () => clipboardRevision,
 
   writeClipboard: str => {
     window.et.clipboard = str
+    clipboardRevision++
     if (!navigator.clipboard) {
       window.et.showErrorMessage('Clipboard API not available')
       return
@@ -70,15 +73,14 @@ window.pre = {
       window.et.showErrorMessage('Failed to copy text: ' + err)
     }
   },
-  readClipboardSync: function readClipboard () {
-    if (!navigator.clipboard) {
-      window.et.showErrorMessage('Clipboard API not available')
-      return ''
-    }
+  readClipboardSync: async function readClipboard () {
     try {
-      return navigator.clipboard.readText()
+      if (!navigator.clipboard?.readText) throw new Error('Clipboard API not available')
+      return await navigator.clipboard.readText()
     } catch (err) {
       window.et.showErrorMessage('Failed to read clipboard: ' + err.message)
+      // A failed read must abort commands that interpolate {{clipboard}}.
+      throw err
     }
   },
 
