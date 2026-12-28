@@ -6,6 +6,24 @@ globalThis.window = { api: {}, et: {} }
 await import('../../src/client/web-components/web-pre.js')
 after(() => { delete globalThis.window })
 
+test('clipboard failures reject instead of inserting a missing value into a quick command', async t => {
+  const denied = new Error('read denied')
+  const errors = []
+  window.et.showErrorMessage = message => errors.push(message)
+  t.after(() => {
+    delete window.et.showErrorMessage
+    delete navigator.clipboard
+  })
+  Object.defineProperty(navigator, 'clipboard', {
+    value: { readText: async () => { throw denied } },
+    configurable: true
+  })
+  await assert.rejects(window.pre.readClipboardSync(), denied)
+  delete navigator.clipboard
+  await assert.rejects(window.pre.readClipboardSync(), /Clipboard API not available/)
+  assert.equal(errors.length, 2)
+})
+
 function session (t, readText) {
   const clipboard = { readText: t.mock.fn(readText), writeText: async () => {} }
   Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true })

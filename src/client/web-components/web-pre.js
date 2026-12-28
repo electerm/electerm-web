@@ -74,14 +74,13 @@ window.pre = {
     }
   },
   readClipboardSync: async function readClipboard () {
-    if (!navigator.clipboard) {
-      window.et.showErrorMessage('Clipboard API not available')
-      return ''
-    }
     try {
+      if (!navigator.clipboard?.readText) throw new Error('Clipboard API not available')
       return await navigator.clipboard.readText()
     } catch (err) {
       window.et.showErrorMessage('Failed to read clipboard: ' + err.message)
+      // A failed read must abort commands that interpolate {{clipboard}}.
+      throw err
     }
   },
 
