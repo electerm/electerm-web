@@ -16,6 +16,24 @@
 
 export const defaultLanguage = 'en_us'
 
+export async function loadWebLanguage (store, langs, load) {
+  do {
+    const config = store._config
+    if (!langs.some(item => item.id === config.language)) {
+      config.language = detectLanguage(navigator.languages || navigator.language, langs)
+    }
+    const { language } = config
+    const { id, locale } = await loadDictionary(language, load)
+    if (store._config.language === language) {
+      window.langMap = { [id]: locale }
+      store.activeLanguage = id
+      return
+    }
+    // Settings are usable during startup. Follow the latest choice until
+    // the first dictionary is installed. Later changes start their own loads.
+  } while (!store.activeLanguage)
+}
+
 // A failed dictionary request must not block loading bookmarks or sessions.
 // Keep this fallback separate from the user's saved language preference.
 export async function loadDictionary (language, load) {

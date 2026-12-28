@@ -1,9 +1,27 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { detectLanguage, defaultLanguage, loadDictionary } from '../../src/client/web-components/detect-language.js'
+import { detectLanguage, defaultLanguage, loadDictionary, loadWebLanguage } from '../../src/client/web-components/detect-language.js'
 
 const langs = JSON.parse(readFileSync(new URL(import.meta.resolve('@electerm/electerm-locales/locale-index.json')), 'utf8'))
+
+test('changing languages during startup installs the latest selection and keeps later switches working', async t => {
+  globalThis.window = {}
+  t.after(() => { delete globalThis.window })
+  const store = { _config: { language: 'zh_tw' }, activeLanguage: '' }
+  const first = Promise.withResolvers()
+  const load = id => id === 'zh_tw' ? first.promise : { lang: { id } }
+  const startup = loadWebLanguage(store, langs, load)
+  store._config.language = 'sv_se'
+  first.resolve({ lang: { id: 'zh_tw' } })
+  await startup
+  assert.equal(store.activeLanguage, 'sv_se')
+  assert.deepEqual(Object.keys(window.langMap), ['sv_se'])
+  store._config.language = 'fr_fr'
+  await loadWebLanguage(store, langs, load)
+  assert.equal(store.activeLanguage, 'fr_fr')
+  assert.equal(window.langMap.fr_fr.lang.id, 'fr_fr')
+})
 
 test('a failed locale chunk falls back to English without preventing later language changes', async t => {
   t.mock.method(console, 'warn', () => {})
