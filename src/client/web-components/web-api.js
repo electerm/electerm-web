@@ -1,4 +1,4 @@
-import { onRemoteDesktop, remoteViewer, remoteViewerError } from './remote-viewer.js'
+import { onRemoteDesktop, remoteViewer, remoteViewerActivity, remoteViewerError } from './remote-viewer.js'
 
 // window preload
 // import { message } from 'antd'
@@ -113,6 +113,7 @@ try {
 
 window.api = {
   onRemoteDesktop,
+  remoteViewerActivity,
   remoteViewerError,
   fetch: (url, options = {}) => {
     return window.fetch(window.et.url(url), options)

@@ -132,6 +132,8 @@ export function remoteViewer (ws, req) {
   deadline(15000)
   ws.on('message', async raw => {
     if (closed) return
+    // trackSocket already updates the session's last-used time.
+    if (heartbeat && raw === 'activity') return
     if (started || typeof raw !== 'string' || raw.length > maxSize * 2) return close('Invalid viewer request.')
     started = true
     try {

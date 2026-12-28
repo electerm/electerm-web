@@ -11,7 +11,7 @@ import WebSocket from 'ws'
 import { createBrowserAuth } from '../../src/app/lib/browser-auth.js'
 import { wsRoutes } from '../../src/app/routes/ws.js'
 import { stripBasePath } from '../../src/app/server/base-path.js'
-import { onRemoteDesktop, remoteViewer, remoteViewerError } from '../../src/client/web-components/remote-viewer.js'
+import { onRemoteDesktop, remoteViewer, remoteViewerActivity, remoteViewerError } from '../../src/client/web-components/remote-viewer.js'
 
 const host = '127.0.0.1'
 const offer = 'v=0\r\ns=browser\r\n'
@@ -26,6 +26,7 @@ async function webApp (t) {
   app.use(stripBasePath(base), express.json())
   app.post('/login', auth.login)
   app.post('/logout', auth.logout)
+  app.get('/status', auth.requireSession, (req, res) => res.sendStatus(200))
   wsRoutes(app, auth)
   const web = app.listen(0, host)
   await once(web, 'listening')
@@ -59,6 +60,8 @@ async function webApp (t) {
   }
   t.after(() => { delete globalThis.window })
   return {
+    sockets: app.getWss().clients,
+    status: async () => (await fetch(origin + base + '/status', { headers: { cookie } })).status,
     url,
     origin,
     options,
@@ -157,6 +160,41 @@ test('web viewer authenticates static and temporary passwords, scopes tabs and d
   assert.equal((await logout()).status, 204)
   await Promise.all([second.closed, disconnected])
   assert.equal(received.at(-1).type, 'closed')
+})
+
+test('WebRTC input refreshes the app session while an idle viewer still expires', { timeout: 10000 }, async t => {
+  const { status, sockets } = await webApp(t)
+  await opaque.ready
+  const server = await desktop(t, [registration(password)], certificate())
+  const accepting = server.accept()
+  const connected = Promise.withResolvers()
+  t.after(onRemoteDesktop(event => {
+    if (event.type === 'answer') connected.resolve()
+  }))
+  remoteViewer('connect', 'active', { host, port: server.port, sdp: offer, password })
+  const session = await accepting
+  session.send(session.response)
+  await session.read()
+  session.send(answer)
+  await connected.promise
+
+  const [socket] = sockets
+  const messages = []
+  socket.on('message', raw => messages.push(raw))
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const minute = 60000
+  now += 25 * minute
+  const activity = once(socket, 'message')
+  remoteViewerActivity('active')
+  remoteViewerActivity('active')
+  await activity
+  now += 6 * minute
+  assert.equal(await status(), 200)
+  assert.deepEqual(messages, ['activity'])
+  now += 31 * minute
+  assert.equal(await status(), 401)
+  await session.closed
 })
 
 test('the viewer withholds the offer until the desktop confirms the TLS-bound login', { timeout: 10000 }, async t => {

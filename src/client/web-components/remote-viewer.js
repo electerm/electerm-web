@@ -14,10 +14,21 @@ export function onRemoteDesktop (listener) {
   return () => listeners.delete(listener)
 }
 
+// Count actual WebRTC input towards the web session's idle timeout. Never
+// forward the input itself or keep a passive viewer signed in with a timer.
+export function remoteViewerActivity (id) {
+  const viewer = viewers.get(id)
+  if (!viewer || viewer.ws.readyState !== 1) return
+  const now = performance.now()
+  if (now < viewer.nextActivity) return
+  viewer.nextActivity = now + 30000
+  viewer.ws.send('activity')
+}
+
 export function remoteViewer (action, id, data) {
   // Browser focus is already handled by the viewer's input listeners.
   if (action === 'focus') return
-  if (action === 'stop') return viewers.get(id)?.()
+  if (action === 'stop') return viewers.get(id)?.stop()
   if (action !== 'connect') throw new Error('Electerm Remote hosting is unavailable in the web app.')
   const error = remoteViewerError()
   if (error) throw new Error(error)
@@ -26,14 +37,15 @@ export function remoteViewer (action, id, data) {
   const url = window.et.buildWsUrl('', undefined, null, 'connect', 'remote-viewer')
   const ws = new window.WebSocket(url)
   const timer = setTimeout(() => stop({ messageKey: 'remoteTimedOut' }), 50000)
-  viewers.set(id, stop)
+  const viewer = { ws, stop, nextActivity: Infinity }
+  viewers.set(id, viewer)
 
   function notify (type, value) {
     for (const listener of listeners) listener({ id, type, value })
   }
 
   function stop (reason) {
-    if (viewers.get(id) !== stop) return
+    if (viewers.get(id) !== viewer) return
     viewers.delete(id)
     clearTimeout(timer)
     ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null
@@ -53,6 +65,7 @@ export function remoteViewer (action, id, data) {
     try { message = JSON.parse(event.data) } catch {}
     if (message?.type === 'answer' && typeof message.value === 'string') {
       clearTimeout(timer)
+      viewer.nextActivity = 0
       notify('answer', message.value)
     } else if (message?.type === 'closed' && message.value) {
       stop(message.value)

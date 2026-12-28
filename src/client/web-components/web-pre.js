@@ -73,13 +73,13 @@ window.pre = {
       window.et.showErrorMessage('Failed to copy text: ' + err)
     }
   },
-  readClipboardSync: function readClipboard () {
+  readClipboardSync: async function readClipboard () {
     if (!navigator.clipboard) {
       window.et.showErrorMessage('Clipboard API not available')
       return ''
     }
     try {
-      return navigator.clipboard.readText()
+      return await navigator.clipboard.readText()
     } catch (err) {
       window.et.showErrorMessage('Failed to read clipboard: ' + err.message)
     }
