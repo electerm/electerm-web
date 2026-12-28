@@ -16,6 +16,20 @@
 
 export const defaultLanguage = 'en_us'
 
+// A failed dictionary request must not block loading bookmarks or sessions.
+// Keep this fallback separate from the user's saved language preference.
+export async function loadDictionary (language, load) {
+  for (const id of new Set([language, defaultLanguage])) {
+    try {
+      return { id, locale: await load(id) }
+    } catch (err) {
+      console.warn('Could not load language ' + id, err)
+    }
+  }
+  // window.translate falls back to the label key for missing entries.
+  return { id: defaultLanguage, locale: { lang: {} } }
+}
+
 // anchored per candidate tag: `^en$` must not match `en_gb`, or every English
 // region would collapse into en_us before its own locale gets a chance
 function buildMatchers (langs) {

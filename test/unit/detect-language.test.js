@@ -1,9 +1,39 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { detectLanguage, defaultLanguage } from '../../src/client/web-components/detect-language.js'
+import { detectLanguage, defaultLanguage, loadDictionary } from '../../src/client/web-components/detect-language.js'
 
 const langs = JSON.parse(readFileSync(new URL(import.meta.resolve('@electerm/electerm-locales/locale-index.json')), 'utf8'))
+
+test('a failed locale chunk falls back to English without preventing later language changes', async t => {
+  t.mock.method(console, 'warn', () => {})
+  const requests = []
+  const load = async id => {
+    requests.push(id)
+    if (id === 'zh_tw') throw new Error('missing chunk')
+    return { lang: { bookmarks: id === 'sv_se' ? 'Bokmärken' : 'Bookmarks' } }
+  }
+  const fallback = await loadDictionary('zh_tw', load)
+  assert.equal(fallback.id, 'en_us')
+  assert.equal(fallback.locale.lang.bookmarks, 'Bookmarks')
+  const selected = await loadDictionary('sv_se', load)
+  assert.equal(selected.id, 'sv_se')
+  assert.equal(selected.locale.lang.bookmarks, 'Bokmärken')
+  assert.deepEqual(requests, ['zh_tw', 'en_us', 'sv_se'])
+})
+
+test('missing dictionaries leave label keys usable and attempt English only once', async t => {
+  t.mock.method(console, 'warn', () => {})
+  for (const language of ['en_us', 'zh_tw']) {
+    const requests = []
+    const result = await loadDictionary(language, async id => {
+      requests.push(id)
+      throw new Error('offline')
+    })
+    assert.deepEqual(requests, language === 'en_us' ? ['en_us'] : ['zh_tw', 'en_us'])
+    assert.deepEqual(result, { id: 'en_us', locale: { lang: {} } })
+  }
+})
 
 test('detectLanguage: navigator.languages is already ordered, first match wins', () => {
   assert.equal(detectLanguage(['zh-CN', 'zh', 'en'], langs), 'zh_cn')

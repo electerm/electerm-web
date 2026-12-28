@@ -6,7 +6,7 @@ import { manage } from 'manate'
 import initState from '../electerm-react/store/init-state'
 import { StateStore } from '../electerm-react/store/store'
 import loginExtend from './store-login'
-import { detectLanguage } from './detect-language.js'
+import { detectLanguage, loadDictionary } from './detect-language.js'
 import langs from '@electerm/electerm-locales/locale-index.json'
 
 // Vite serves dictionaries as separate chunks, including with a static index.
@@ -42,7 +42,7 @@ class Store extends StateStore {
 
   setConfig (conf, version) {
     super.setConfig(conf, version)
-    if (this.activeLanguage && this.activeLanguage !== this._config.language) {
+    if (this.activeLanguage && Object.hasOwn(conf, 'language') && this.activeLanguage !== this._config.language) {
       this.loadLanguage().catch(this.onError)
     }
   }
@@ -55,11 +55,13 @@ class Store extends StateStore {
       config.language = detectLanguage(navigator.languages || navigator.language, langs)
     }
     const { language } = config
-    const locale = await locales[`/node_modules/@electerm/electerm-locales/dist/esm/${language}.mjs`]()
+    const { id, locale } = await loadDictionary(language, lang =>
+      locales[`/node_modules/@electerm/electerm-locales/dist/esm/${lang}.mjs`]()
+    )
     // A subsequent change can finish first, especially for cached chunks.
     if (this._config.language !== language) return
-    window.langMap = { [language]: locale }
-    this.activeLanguage = language
+    window.langMap = { [id]: locale }
+    this.activeLanguage = id
   }
 }
 
