@@ -53,3 +53,90 @@ test('SSH supports both orders of password and key authentication', { timeout: 1
     })
   }
 })
+
+test('SSH keyboard-interactive only offers to save the accepted account password', { timeout: 10000 }, async t => {
+  const home = await mkdtemp(join(os.tmpdir(), 'electerm-pam-'))
+  t.mock.method(os, 'homedir', () => home)
+  t.after(() => rm(home, { recursive: true, force: true }))
+  const { default: ssh2 } = await import('../../src/app/server/ssh2.js')
+  const { terminalSsh } = await import('../../src/app/server/session-ssh.js')
+  const host = '127.0.0.1'
+  const key = ssh2.utils.generateKeyPairSync('ed25519')
+  const password = { prompt: 'Password:' }
+  const code = { prompt: 'One-time password:' }
+
+  async function login (rounds, options = {}) {
+    const dialogs = []
+    const answers = []
+    const server = new ssh2.Server({ hostKeys: [key.private] }, client => {
+      client.on('authentication', ctx => {
+        if (ctx.method !== 'keyboard-interactive') return ctx.reject(['keyboard-interactive'])
+        function ask (index) {
+          const { prompt, instructions = '' } = rounds[index]
+          ctx.prompt([{ prompt, echo: false }], 'PAM', instructions, ([answer]) => {
+            answers.push(answer)
+            if (index + 1 < rounds.length) ask(index + 1)
+            else ctx.accept()
+          })
+        }
+        ask(0)
+      })
+    })
+    server.listen(0, host)
+    await once(server, 'listening')
+    let value
+    const ws = {
+      s (msg) {
+        if (msg.options.mode === 'confirm') {
+          value = 'trust'
+        } else {
+          dialogs.push(msg)
+          value = 'answer-' + dialogs.length
+        }
+      },
+      once (reply) { queueMicrotask(() => reply({ results: [value] })) }
+    }
+    try {
+      const term = await terminalSsh({
+        host,
+        port: server.address().port,
+        username: 'alice',
+        identityFiles: [],
+        useSshAgent: false,
+        enableSsh: false,
+        bookmarkPasswordRequest: 'bookmark',
+        ...options
+      }, ws)
+      term.kill()
+      return { dialogs, answers, accepted: term.acceptedPasswordPrompt }
+    } finally {
+      server.close()
+    }
+  }
+
+  const separate = await login([password, code])
+  assert.equal(separate.dialogs[0].options.bookmarkPasswordRequest, 'bookmark')
+  assert.equal(separate.dialogs[0].options.bookmarkUsername, 'alice')
+  assert.equal(separate.dialogs[1].options.bookmarkPasswordRequest, undefined)
+  assert.equal(separate.accepted, separate.dialogs[0].id)
+
+  const corrected = await login([password, password])
+  assert.equal(corrected.accepted, corrected.dialogs[1].id)
+
+  const combined = await login([{ ...password, instructions: 'Append your OTP without spaces.' }, password])
+  assert.ok(combined.dialogs.every(d => !d.options.bookmarkPasswordRequest))
+  assert.equal(combined.accepted, undefined)
+
+  const ordinary = await login([code], { password: 'account' })
+  assert.deepEqual(ordinary.answers, ['answer-1'])
+  assert.equal(ordinary.accepted, undefined)
+  const mfa = await login([code], { password: 'fixture-code', isMFA: true })
+  assert.deepEqual(mfa.answers, ['fixture-code'])
+  assert.equal(mfa.dialogs.length, 0)
+  assert.equal(mfa.accepted, undefined)
+
+  const automated = await login([password], { interactiveValues: 'fixture-value' })
+  assert.deepEqual(automated.answers, ['fixture-value'])
+  assert.equal(automated.dialogs.length, 0)
+  assert.equal(automated.accepted, undefined)
+})

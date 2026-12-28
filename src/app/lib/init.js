@@ -8,7 +8,6 @@ import { isDev } from '../common/runtime-constants.js'
 import { dbAction } from './db.js'
 import installSrc from './install-src.js'
 import { getLogDir } from '../widgets/instance-log.js'
-import * as langMap from '@electerm/electerm-locales'
 
 // `pasteWhenContextMenu` (boolean) was replaced by `rightClickBehavior`
 // ('context' | 'paste' | 'passthrough'). Configs saved by an older version
@@ -55,18 +54,6 @@ export async function init () {
     // where running widgets write their logs; the widget manager
     // (store.widgetLogPath) reads them straight off disk
     // (see widgets/instance-log.js, mirrors desktop ipc.js init globs)
-    widgetLogPath: getLogDir(),
-    // the package namespace also exposes a `default` re-export (en_us itself);
-    // it is not a locale id, and letting it through shows English twice in the
-    // language dropdown and can win a browser-language match by that name
-    langs: Object.keys(langMap)
-      .filter(id => id !== 'default')
-      .map(id => {
-        return {
-          id,
-          ...langMap[id]
-        }
-      }),
-    langMap
+    widgetLogPath: getLogDir()
   }
 }

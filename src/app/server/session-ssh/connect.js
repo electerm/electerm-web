@@ -100,7 +100,7 @@ async function connectWithCredentials (session, credentials, endpoint) {
       } else if (!options.signingFiles && !askedPassphrase && err.message.includes('passphrase')) {
         askedPassphrase = true
         const prompt = credentialPrompt(`passphrase for ${keyName || 'privateKey'}`, 'passphrase')
-        const [answer] = await session.prompts.ask(prompt, null, upstream, endpoint.interactiveValues)
+        const [answer] = await session.prompts.ask(prompt, null, upstream, endpoint)
         if (!answer) throw err
         options.passphrase = answer
         // The same endpoint may still need its account password. Never
@@ -192,7 +192,7 @@ export async function connectEndpoint (session, base, candidates, settings) {
   if (upstream && (base.password || (base.privateKey && !passwordState.requiredFirst))) throw lastError
   // Ask once after exhausting the available credentials. A rejected saved
   // password can contain a spent OTP, so only a fresh answer can be retried.
-  const { password, promptId } = await askAccountPassword(session, target, base.username, settings, upstream)
+  const { password, promptId } = await askAccountPassword(session, target, base.username, { ...settings, passwordState }, upstream)
   if (!password) throw lastError
   // A prompted password can be the first factor. Keep local identities
   // available for the next stage without introducing them on a remote hop.
@@ -207,7 +207,7 @@ export async function connectFirst (session) {
   const { initOptions } = session
   const base = buildConnectOptions(initOptions)
   if (!base.username) {
-    const [username] = await session.prompts.ask(credentialPrompt('username', 'username', true), null, null, initOptions.interactiveValues)
+    const [username] = await session.prompts.ask(credentialPrompt('username', 'username', true), null, null, initOptions)
     if (!username) throw new Error('An SSH username is required')
     base.username = username
   }

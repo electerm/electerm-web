@@ -62,16 +62,11 @@ async function load () {
     const url = !isDev ? cdn + `/js/electerm-${version}.js` : cdn + '/js/electerm.js'
     rcs.src = url
     rcs.type = 'module'
-    rcs.onload = () => {
-      const loadingEl = document.getElementById('content-loading')
-      if (loadingEl) {
-        document.body.removeChild(loadingEl)
-      }
-    }
     document.body.appendChild(rcs)
   }
-  window.getLang = (lang = window.store?.config.language || 'en_us') => {
-    return window.langMap?.[lang]?.lang
+  // Keep using the previous dictionary while a new selection downloads.
+  window.getLang = (lang = window.store?.activeLanguage) => {
+    return (window.langMap?.[lang] || window.langMap?.[window.store?.activeLanguage])?.lang
   }
   window.translate = txt => {
     const lang = window.getLang()

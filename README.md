@@ -28,7 +28,7 @@ electerm is an open-source terminal that supports SSH, SFTP, Telnet, serial conn
 </p>
 
 <p>
-  <a href="https://electerm.org/#windows-win7">Windows&nbsp;7</a>&nbsp;·&nbsp;<a href="https://electerm.org/#mac">macOS&nbsp;10.15+</a>
+  <a href="https://electerm.org/#windows-win7">Windows&nbsp;7</a>&nbsp;·&nbsp;<a href="https://electerm.org/#mac-old">macOS&nbsp;10.15+</a>
   &emsp;
   <a href="https://electerm.org/#linux-x86_64_legacy">Ubuntu&nbsp;18.04</a>&nbsp;·&nbsp;<a href="https://electerm.org/#linux-x86_64_legacy">UOS</a>&nbsp;·&nbsp;<a href="https://electerm.org/#linux-x86_64_legacy">Kylin</a>
   &emsp;
@@ -37,10 +37,10 @@ electerm is an open-source terminal that supports SSH, SFTP, Telnet, serial conn
 
 <p>
   <a href="https://electerm.org">Home</a> ·
+  <a href="https://demo.electerm.org">Demo</a> ·
   <a href="https://docs.electerm.org">Docs</a> ·
   <a href="https://theme.electerm.org">Theme</a> ·
   <a href="https://github.com/electerm/electerm-web-docker">Docker</a> ·
-  <a href="https://demo.electerm.org">Demo</a> ·
   <a href="https://www.microsoft.com/store/apps/9NCN7272GTFF">Microsoft&nbsp;Store</a> ·
   <a href="https://apps.apple.com/us/app/electerm/id6792971552">App&nbsp;Store</a> ·
   <a href="https://play.google.com/store/apps/details?id=org.electerm.electerm">Google&nbsp;Play</a> ·
@@ -64,7 +64,7 @@ electerm is an open-source terminal that supports SSH, SFTP, Telnet, serial conn
 ## Features
 
 - Works as a terminal/file manager, ssh/sftp/ftp/telnet/serialport/RDP/VNC/Spice client
-- 🇺🇸 🇨🇳 🇧🇷 🇷🇺 🇪🇸 🇫🇷 🇹🇷 🇭🇰 🇯🇵 🇸🇦 🇩🇪 🇰🇷 Multi-language support([electerm-locales](https://github.com/electerm/electerm-locales), contributions/fixes welcome)
+- 🇺🇸 🇨🇳 🇧🇷 🇷🇺 🇪🇸 🇫🇷 🇹🇷 🇭🇰 🇯🇵 🇸🇦 🇩🇪 🇰🇷 🇮🇩 🇵🇱 🇭🇺 🇺🇦 🇸🇪 Multi-language support([electerm-locales](https://github.com/electerm/electerm-locales), contributions/fixes welcome)
 - Double click to directly edit (small) remote files.
 - All kind of auth methods: publicKey, password, ssh agent, certificates, otp, netbird etc.
 - Support Zmodem(rz, sz), and [Trzsz](https://github.com/trzsz/trzsz)(trz/tsz).
@@ -165,23 +165,21 @@ Check [electerm-web-docker](https://github.com/electerm/electerm-web-docker)
 # tested in ubuntu16.04+/mac os 10.13+ only
 # needs nodejs/npm, suggest using nvm to install nodejs/npm
 # https://github.com/creationix/nvm
-# with nodejs 22.x
+# with Node.js 24 or later
 
 git clone git@github.com:electerm/electerm-web.git
 cd electerm-web
-cp .sample.env .env
+npm i # creates .env from .sample.env if missing
 # To require login, set ENABLE_AUTH=1 and a unique SERVER_PASS in .env.
-# edit DB_PATH to set db path, default path ./database
+# edit DB_PATH to set db path, default path ./data
 # to use same data as desktop electerm
 # for Mac OS DB_PATH="/Users/<your-user-name>/Library/Application Support/electerm"
 # for Linux OS DB_PATH="/home/<your-user-name>/.config/electerm"
 # for Windows OS DB_PATH="C:\\Users\\<your-user-name>\\AppData\\Roaming\\electerm"
 # edit DB_TYPE to choose db implementation, default sqlite
 # DB_TYPE=custom uses your own db from config.js, see config.sample.js
-npm config set legacy-peer-deps true
-npm i
 
-# start webpack dev server
+# start Vite dev server
 npm start
 
 # in a separate terminal session run app

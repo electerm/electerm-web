@@ -1,7 +1,7 @@
 import log from '../common/log.js'
 import uid from '../common/uid.js'
 import expressWs from 'express-ws'
-import { supportsLocalCwd, watchLocalCwd } from '../server/local-cwd.js'
+import { supportsLocalCwd, watchLocalCwd, replyStartupLocalCwd } from '../server/local-cwd.js'
 import { normalizeExitStatus } from '../common/exit-status.js'
 import { initWs } from '../server/dispatch-center.js'
 import {
@@ -401,6 +401,10 @@ export function wsRoutes (app, auth) {
               }
               return
             }
+            if (parsed.action === 'get-local-cwd') {
+              replyStartupLocalCwd(term, ws, parsed).catch(err => log.error(err))
+              return
+            }
             if (parsed.action === 'follow-local-cwd') {
               cwdWatcher?.close()
               cwdWatcher = null
@@ -432,6 +436,7 @@ export function wsRoutes (app, auth) {
             // Not JSON, treat as regular terminal input
           }
         }
+        zmodemManager.handleUserInput(transferId, msg)
         term.write(msg)
       } catch (ex) {
         log.error(ex)

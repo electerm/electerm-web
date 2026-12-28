@@ -2,12 +2,14 @@
  * read themes from https://github.com/mbadolato/iTerm2-Color-Schemes/tree/master/electerm
  */
 
-import log from '../common/log.js'
-
-export async function listItermThemes (ws, msg) {
+export async function listItermThemes (id) {
   const all = await import('@electerm/electerm-themes/dist/index.mjs').then(d => d.default)
-  return Promise.all(all).catch(e => {
-    log.error('list Iterm Themes error', e)
-    return []
+  const themes = await Promise.all(all)
+  if (id === undefined) return themes
+  const theme = themes.find(item => {
+    // The 1.x package shipped raw strings, 2.x supplies { name, text }.
+    const name = typeof item === 'string' ? item.match(/^themeName=(.+)$/m)?.[1] : item.name
+    return 'iterm#' + name === id
   })
+  return theme ? [theme] : []
 }

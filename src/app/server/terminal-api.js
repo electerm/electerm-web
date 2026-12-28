@@ -134,7 +134,10 @@ export function createTerm (ws, msg) {
       if (r.acceptedPasswordPrompt) data.acceptedPasswordPrompt = r.acceptedPasswordPrompt
       if (r.shareToken) data.shareToken = r.shareToken
       if (isDev) data.port = process.env.PORT
-      if (r.isLocal && supportsLocalCwd) data.supportsLocalCwd = true
+      if (r.isLocal && supportsLocalCwd) {
+        data.supportsLocalCwd = true
+        data.supportsStartupCwd = true
+      }
       if (r.isLocal && !supportsLocalShellIntegration()) data.supportsShellIntegration = false
       ws.s({
         id,

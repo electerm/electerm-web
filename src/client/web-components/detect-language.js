@@ -10,7 +10,7 @@
  * The matching patterns are not duplicated here: every locale shipped in
  * @electerm/electerm-locales carries a `match` regex for exactly this job
  * (`zh_cn` -> `zh(-|_)cn|zh(-|_)mo|zh(-|_)sg`), and the whole list already
- * reaches the client as `init().langs` -- the settings dropdown renders it. So
+ * ships in the locale index used by the settings dropdown. So
  * this module stays dependency-free and only needs that list passed in.
  */
 
@@ -82,7 +82,7 @@ function matchLocale (matchers, tag) {
 /**
  * @param {string|string[]} preferences navigator.languages (ordered), or a
  * single tag such as navigator.language
- * @param {Array<{id: string, match: string}>} langs init().langs
+ * @param {Array<{id: string, match: string}>} langs locale index
  * @returns {string} electerm locale id, e.g. 'zh_cn'
  */
 export function detectLanguage (preferences, langs) {

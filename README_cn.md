@@ -30,7 +30,7 @@ electerm 是一款开源终端，支持 SSH、SFTP、Telnet、串口、RDP、VNC
 </p>
 
 <p>
-  <a href="https://electerm.org/zh-cn/#windows-win7">Windows&nbsp;7</a>&nbsp;·&nbsp;<a href="https://electerm.org/zh-cn/#mac">macOS&nbsp;10.15+</a>
+  <a href="https://electerm.org/zh-cn/#windows-win7">Windows&nbsp;7</a>&nbsp;·&nbsp;<a href="https://electerm.org/zh-cn/#mac-old">macOS&nbsp;10.15+</a>
   &emsp;
   <a href="https://electerm.org/zh-cn/#linux-x86_64_legacy">Ubuntu&nbsp;18.04</a>&nbsp;·&nbsp;<a href="https://electerm.org/zh-cn/#linux-x86_64_legacy">UOS</a>&nbsp;·&nbsp;<a href="https://electerm.org/zh-cn/#linux-x86_64_legacy">麒&#8288;麟</a>
   &emsp;
@@ -39,10 +39,10 @@ electerm 是一款开源终端，支持 SSH、SFTP、Telnet、串口、RDP、VNC
 
 <p>
   <a href="https://electerm.org">主页</a> ·
+  <a href="https://demo.electerm.org">在线演示</a> ·
   <a href="https://docs.electerm.org">文档</a> ·
   <a href="https://theme.electerm.org">主题</a> ·
   <a href="https://github.com/electerm/electerm-web-docker">Docker</a> ·
-  <a href="https://demo.electerm.org">在线演示</a> ·
   <a href="https://www.microsoft.com/store/apps/9NCN7272GTFF">微软商店</a> ·
   <a href="https://apps.apple.com/us/app/electerm/id6792971552">App&nbsp;Store</a> ·
   <a href="https://play.google.com/store/apps/details?id=org.electerm.electerm">Google&nbsp;Play</a> ·
@@ -66,7 +66,7 @@ electerm 是一款开源终端，支持 SSH、SFTP、Telnet、串口、RDP、VNC
 ## 功能
 
 - 可作为终端/文件管理器，以及 ssh/sftp/ftp/telnet/serialport/RDP/VNC/Spice 客户端
-- 🇺🇸 🇨🇳 🇧🇷 🇷🇺 🇪🇸 🇫🇷 🇹🇷 🇭🇰 🇯🇵 🇸🇦 🇩🇪 🇰🇷 支持多语言（[electerm-locales](https://github.com/electerm/electerm-locales)，欢迎贡献/修复）
+- 🇺🇸 🇨🇳 🇧🇷 🇷🇺 🇪🇸 🇫🇷 🇹🇷 🇭🇰 🇯🇵 🇸🇦 🇩🇪 🇰🇷 🇮🇩 🇵🇱 🇭🇺 🇺🇦 🇸🇪 支持多语言（[electerm-locales](https://github.com/electerm/electerm-locales)，欢迎贡献/修复）
 - 双击即可直接编辑（小）远程文件
 - 全类型认证方式: publicKey, password, ssh agent, 证书, otp, netbird 等
 - 支持 Zmodem（rz、sz），以及 [Trzsz](https://github.com/trzsz/trzsz)（trz/tsz）
@@ -166,13 +166,13 @@ cmd.exe /c ".\one-line-web.bat"
 # 仅在 ubuntu16.04+/mac os 10.13+ 上测试过
 # 需要 nodejs/npm，建议使用 nvm 安装 nodejs/npm
 # https://github.com/creationix/nvm
-# 使用 nodejs 22.x
+# 使用 Node.js 24 或更高版本
 
 git clone git@github.com:electerm/electerm-web.git
 cd electerm-web
-cp .sample.env .env
+npm install # 如果 .env 不存在，安装时会从 .sample.env 创建
 # 如需登录，在 .env 中设置 ENABLE_AUTH=1 和独立的 SERVER_PASS。
-# 编辑 DB_PATH 设置数据库路径，默认路径 ./database
+# 编辑 DB_PATH 设置数据库路径，默认路径 ./data
 # 若要使用与桌面版 electerm 相同的数据库数据
 # 对于 Mac OS，DB_PATH="/Users/<your-user-name>/Library/Application Support/electerm"
 # 对于 Linux OS，DB_PATH="/home/<your-user-name>/.config/electerm"
@@ -180,9 +180,7 @@ cp .sample.env .env
 # 编辑 DB_TYPE 选择数据库实现，默认 sqlite
 # DB_TYPE=custom 使用 config.js 中自定义的数据库，参见 config.sample.js
 
-npm install
-
-# 启动 webpack 开发服务器
+# 启动 Vite 开发服务器
 npm start
 
 # 在另一个终端会话中运行应用程序

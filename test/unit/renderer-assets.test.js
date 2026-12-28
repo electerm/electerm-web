@@ -1,10 +1,20 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
 import pug from 'pug'
 import { build } from 'vite'
+import { listItermThemes } from '../../src/app/lib/iterm-theme.js'
 import { rendererAssets } from '../../src/app/lib/renderer-assets.js'
 import { startupPalette } from '../../src/client/web-components/startup-theme.js'
+
+test('the active iTerm theme can be requested without sending the full catalog', async () => {
+  const catalog = await listItermThemes()
+  const [theme] = catalog
+  assert.ok(catalog.length > 1)
+  assert.deepEqual(await listItermThemes('iterm#' + theme.name), [theme])
+  assert.deepEqual(await listItermThemes('iterm#unknown-theme-id'), [])
+})
 
 test('the loading page restores imported colors and falls back per invalid or missing entry', () => {
   const html = pug.renderFile('src/app/views/index.pug', { _global: { basePath: '/app' } })
@@ -74,6 +84,13 @@ test('the production bootstrap initializes window.pre before loading shared UI c
   const { styles, preloadChunks } = rendererAssets(manifest)
   assert.ok(styles.length > 0)
   for (const name of [...styles, ...preloadChunks]) assert.ok(files.has(name), name)
+  // Each advertised language must be loadable without preloading other dictionaries.
+  const langs = JSON.parse(readFileSync(new URL(import.meta.resolve('@electerm/electerm-locales/locale-index.json')), 'utf8'))
+  for (const { id } of langs) {
+    const locale = manifest[`node_modules/@electerm/electerm-locales/dist/esm/${id}.mjs`]
+    assert.ok(locale?.isDynamicEntry, id)
+    assert.ok(!preloadChunks.includes(locale.file), id)
+  }
   // The renderer delegates horizontal gestures to native tab scrolling.
   // The web override must hide only the scrollbar, including in Firefox.
   const css = styles.map(name => files.get(name).source).join('\n')

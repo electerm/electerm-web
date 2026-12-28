@@ -1,12 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import * as localeModule from '@electerm/electerm-locales'
+import { readFileSync } from 'node:fs'
 import { detectLanguage, defaultLanguage } from '../../src/client/web-components/detect-language.js'
 
-// the same shape init() sends to the client (see src/app/lib/init.js)
-const langs = Object.entries(localeModule)
-  .filter(([id]) => id !== 'default')
-  .map(([id, l]) => ({ id, ...l }))
+const langs = JSON.parse(readFileSync(new URL(import.meta.resolve('@electerm/electerm-locales/locale-index.json')), 'utf8'))
 
 test('detectLanguage: navigator.languages is already ordered, first match wins', () => {
   assert.equal(detectLanguage(['zh-CN', 'zh', 'en'], langs), 'zh_cn')

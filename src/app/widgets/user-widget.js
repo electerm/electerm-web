@@ -72,7 +72,7 @@
  * the whole list down.
  *
  * A widget folder can come from the user's disk or from a git repository
- * (github.com / atomgit.com, see ./widget-source.js); both are installed by
+ * (github.com / atomgit.com, see ./user-widget-source.js); both are installed by
  * `importWidget`, so the rules below hold for either.
  */
 
@@ -659,7 +659,7 @@ export function importWidget (srcDir, overwrite = false) {
  */
 export async function importWidgetFromSource (input, overwrite = false) {
   // loaded here, not at the top: it is the only user of axios/tar in this file
-  const { fetchWidgetSource } = await import('./widget-source.js')
+  const { fetchWidgetSource } = await import('./user-widget-source.js')
   const { dir, source, cleanup } = await fetchWidgetSource(input)
   try {
     return {

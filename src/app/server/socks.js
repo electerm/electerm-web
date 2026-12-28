@@ -4,6 +4,7 @@
 import { SocksClient } from 'socks'
 import { request } from 'http'
 import { isIP } from 'net'
+import formatHostPort from '../common/format-host-port.js'
 
 /**
  * url hostname without the brackets a URL keeps around an IPv6 literal
@@ -67,7 +68,7 @@ export default (initOptions) => {
         hostname: plainHostname(hostname),
         port: proxyPort,
         host: proxyHost,
-        path: `${host}:${port}`,
+        path: formatHostPort(host, port),
         method: 'CONNECT',
         timeout: readyTimeout,
         headers: {}

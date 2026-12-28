@@ -35,7 +35,7 @@ export class FtpSession extends TerminalBase {
   }
 
   async createConnectedClient (initOptions = this.initOptions) {
-    const client = new FtpClientWrapper()
+    const client = new FtpClientWrapper(initOptions)
     client.verbose = initOptions.debug
     client.setEncoding(initOptions.encode || 'utf-8')
     try {
