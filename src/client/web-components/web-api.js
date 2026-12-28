@@ -1,3 +1,5 @@
+import { onRemoteDesktop, remoteViewer, remoteViewerError } from './remote-viewer.js'
+
 // window preload
 // import { message } from 'antd'
 
@@ -110,6 +112,8 @@ try {
 }
 
 window.api = {
+  onRemoteDesktop,
+  remoteViewerError,
   fetch: (url, options = {}) => {
     return window.fetch(window.et.url(url), options)
       .then(res => {
@@ -187,6 +191,7 @@ window.api = {
     }
   },
   runGlobalAsync: async (func, ...args) => {
+    if (func === 'remoteDesktop') return remoteViewer(...args)
     if (func === 'initCommandLine') {
       try {
         const init = new URLSearchParams(window.location.search).get('init')

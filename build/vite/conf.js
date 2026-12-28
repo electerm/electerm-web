@@ -4,6 +4,7 @@ import { cwd, version } from './common.js'
 import { resolve } from 'path'
 import def from './def.js'
 import settingsExtensions from './settings-extensions.js'
+import remoteViewer from './remote-viewer.js'
 
 function buildInput () {
   return {
@@ -20,6 +21,7 @@ export default defineConfig({
   plugins: [
     // commonjs(),
     settingsExtensions(),
+    remoteViewer(),
     react({ include: /\.(mdx|js|jsx|ts|tsx|mjs)$/ })
   ],
   define: def,

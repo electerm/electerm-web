@@ -1,0 +1,195 @@
+import assert from 'node:assert/strict'
+import { createHmac } from 'node:crypto'
+import { once } from 'node:events'
+import { createInterface } from 'node:readline'
+import { createServer } from 'node:tls'
+import { test } from 'node:test'
+import * as opaque from '@serenity-kit/opaque'
+import express from 'express'
+import forge from 'node-forge'
+import WebSocket from 'ws'
+import { createBrowserAuth } from '../../src/app/lib/browser-auth.js'
+import { wsRoutes } from '../../src/app/routes/ws.js'
+import { stripBasePath } from '../../src/app/server/base-path.js'
+import { onRemoteDesktop, remoteViewer, remoteViewerError } from '../../src/client/web-components/remote-viewer.js'
+
+const host = '127.0.0.1'
+const offer = 'v=0\r\ns=browser\r\n'
+const answer = 'v=0\r\ns=desktop\r\n'
+const password = 'viewer test fixture'
+const userIdentifier = 'electerm-remote'
+
+async function webApp (t) {
+  const app = express()
+  const base = '/app'
+  const auth = createBrowserAuth({ HOST: host, ENABLE_AUTH: '1', SERVER_PASS: 'fixture' }, base)
+  app.use(stripBasePath(base), express.json())
+  app.post('/login', auth.login)
+  app.post('/logout', auth.logout)
+  wsRoutes(app, auth)
+  const web = app.listen(0, host)
+  await once(web, 'listening')
+  t.after(() => {
+    for (const socket of app.getWss().clients) socket.terminate()
+    web.close()
+  })
+  const authority = host + ':' + web.address().port
+  const origin = 'http://' + authority
+  const url = 'ws://' + authority + base + '/remote-viewer/connect'
+  const login = await fetch(origin + base + '/login', {
+    method: 'POST',
+    headers: { origin, 'content-type': 'application/json' },
+    body: JSON.stringify({ password: 'fixture' })
+  })
+  const cookie = login.headers.get('set-cookie').split(';')[0]
+  const options = { origin, headers: { cookie } }
+  globalThis.window = {
+    isSecureContext: true,
+    crypto: globalThis.crypto,
+    RTCPeerConnection: class {},
+    et: {
+      buildWsUrl: (_, port, token, id, type) => 'ws://' + authority + base + '/' + type + '/' + id
+    },
+    WebSocket: class extends WebSocket {
+      constructor (target) {
+        assert.equal(target, url)
+        super(target, options)
+      }
+    }
+  }
+  t.after(() => { delete globalThis.window })
+  return {
+    url,
+    origin,
+    options,
+    logout: () => fetch(origin + base + '/logout', { method: 'POST', headers: { origin, cookie } })
+  }
+}
+
+// Test-only desktop protocol fixture. No screen capture, input or stored keys.
+function registration (password) {
+  const serverSetup = opaque.server.createSetup()
+  const { clientRegistrationState, registrationRequest } = opaque.client.startRegistration({ password })
+  const { registrationResponse } = opaque.server.createRegistrationResponse({ serverSetup, userIdentifier, registrationRequest })
+  const { registrationRecord } = opaque.client.finishRegistration({ password, clientRegistrationState, registrationResponse })
+  return { serverSetup, userIdentifier, registrationRecord }
+}
+
+function certificate () {
+  const { pki, md } = forge
+  const { privateKey, publicKey } = pki.rsa.generateKeyPair(2048)
+  const cert = pki.createCertificate()
+  cert.publicKey = publicKey
+  cert.validity.notAfter.setDate(cert.validity.notBefore.getDate() + 1)
+  cert.setSubject([{ name: 'commonName', value: 'test desktop' }])
+  cert.setIssuer(cert.subject.attributes)
+  cert.sign(privateKey, md.sha256.create())
+  return { key: pki.privateKeyToPem(privateKey), cert: pki.certificateToPem(cert) }
+}
+
+async function desktop (t, records, credentials) {
+  const dual = records.length === 2
+  const ALPNProtocols = [dual ? 'electerm-remote/3' : 'electerm-remote/2']
+  const server = createServer({ ...credentials, minVersion: 'TLSv1.3', ALPNProtocols })
+  const peers = new Set()
+  server.on('connection', peer => peers.add(peer))
+  server.listen(0, host)
+  await once(server, 'listening')
+  t.after(() => {
+    server.close()
+    for (const peer of peers) peer.destroy()
+  })
+  async function accept () {
+    const [peer] = await once(server, 'secureConnection')
+    const closed = once(peer, 'close')
+    const reader = createInterface({ input: peer })[Symbol.asyncIterator]()
+    const read = async () => JSON.parse((await reader.next()).value)
+    const send = value => peer.write(JSON.stringify(value) + '\n')
+    const start = await read()
+    const logins = records.map((record, i) => opaque.server.startLogin({
+      ...record,
+      startLoginRequest: dual ? start[i] : start
+    }))
+    send(dual ? logins.map(l => l.loginResponse) : logins[0].loginResponse)
+    const { temporary, viewerProof, finishLoginRequest } = await read()
+    const { serverLoginState } = logins[temporary ? 1 : 0]
+    const { sessionKey } = opaque.server.finishLogin({ serverLoginState, finishLoginRequest })
+    const proof = role => createHmac('sha256', Buffer.from(sessionKey, 'base64url'))
+      .update(role).update(peer.exportKeyingMaterial(32, 'EXPORTER-Electerm-Remote-v2')).digest('base64url')
+    assert.equal(viewerProof, proof('viewer'))
+    return { peer, closed, send, read, reader, temporary, response: proof('host') }
+  }
+  return { port: server.address().port, accept }
+}
+
+test('web viewer authenticates static and temporary passwords, scopes tabs and disconnects on logout', { timeout: 20000 }, async t => {
+  const { logout } = await webApp(t)
+  await opaque.ready
+  const cert = certificate()
+  const record = registration(password)
+  const first = await desktop(t, [record], cert)
+  const second = await desktop(t, [registration('other fixture password'), record], cert)
+  const received = []
+  const events = new EventTarget()
+  const unsubscribe = onRemoteDesktop(message => {
+    received.push(message)
+    events.dispatchEvent(new Event(message.id))
+  })
+  t.after(unsubscribe)
+  for (const [id, server] of [['first', first], ['second', second]]) {
+    const accepting = server.accept()
+    remoteViewer('connect', id, { host, port: server.port, sdp: offer, password })
+    const session = await accepting
+    assert.equal(session.temporary, id === 'second')
+    session.send(session.response)
+    assert.equal(await session.read(), offer)
+    const delivered = once(events, id)
+    session.send(answer)
+    await delivered
+    assert.deepEqual(received.at(-1), { id, type: 'answer', value: answer })
+    server.closed = session.closed
+  }
+  remoteViewer('focus', 'first', true)
+  remoteViewer('stop', 'first')
+  await first.closed
+  assert.equal(received.length, 2)
+  const disconnected = once(events, 'second')
+  assert.equal((await logout()).status, 204)
+  await Promise.all([second.closed, disconnected])
+  assert.equal(received.at(-1).type, 'closed')
+})
+
+test('the viewer withholds the offer until the desktop confirms the TLS-bound login', { timeout: 10000 }, async t => {
+  const { url, options } = await webApp(t)
+  await opaque.ready
+  const server = await desktop(t, [registration(password)], certificate())
+  const accepting = server.accept()
+  const ws = new WebSocket(url, options)
+  await once(ws, 'open')
+  ws.send(JSON.stringify({ action: 'connect', host, port: server.port, sdp: offer, password }))
+  const session = await accepting
+  const reply = once(ws, 'message')
+  session.send('invalid proof')
+  const [message] = await reply
+  assert.deepEqual(JSON.parse(message), { type: 'closed', value: { messageKey: 'remoteAuthenticationFailed' } })
+  assert.equal((await session.reader.next()).done, true)
+  await session.closed
+})
+
+test('viewer sockets use the app login and accept only private IPv4 viewer requests', { timeout: 10000 }, async t => {
+  const { url, origin, options } = await webApp(t)
+  await assert.rejects(once(new WebSocket(url, { origin }), 'open'), /401/)
+  await assert.rejects(once(new WebSocket(url, { ...options, origin: 'https://elsewhere.example' }), 'open'), /403/)
+  for (const invalid of [{ action: 'listen' }, { host: '203.0.113.12' }, { host: 'localhost' }, { port: 65536 }, { sdp: 'invalid' }]) {
+    const ws = new WebSocket(url, options)
+    await once(ws, 'open')
+    const reply = once(ws, 'message')
+    ws.send(JSON.stringify({ action: 'connect', host, port: 7443, sdp: offer, password, ...invalid }))
+    const [message] = await reply
+    assert.equal(JSON.parse(message).type, 'closed')
+  }
+  assert.throws(() => remoteViewer('listen', 'host'), /hosting/)
+  window.isSecureContext = false
+  assert.match(remoteViewerError(), /HTTPS/)
+  assert.throws(() => remoteViewer('connect', 'tab'), /HTTPS/)
+})

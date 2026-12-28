@@ -64,6 +64,7 @@ electerm is an open-source terminal that supports SSH, SFTP, Telnet, serial conn
 ## Features
 
 - Works as a terminal/file manager, ssh/sftp/ftp/telnet/serialport/RDP/VNC/Spice client
+- [Electerm Remote viewer](#electerm-remote-viewer) for connecting to an Electerm desktop on your LAN
 - 🇺🇸 🇨🇳 🇧🇷 🇷🇺 🇪🇸 🇫🇷 🇹🇷 🇭🇰 🇯🇵 🇸🇦 🇩🇪 🇰🇷 🇮🇩 🇵🇱 🇭🇺 🇺🇦 🇸🇪 Multi-language support([electerm-locales](https://github.com/electerm/electerm-locales), contributions/fixes welcome)
 - Double click to directly edit (small) remote files.
 - All kind of auth methods: publicKey, password, ssh agent, certificates, otp, netbird etc.
@@ -229,6 +230,12 @@ For remote access, terminate TLS at the proxy and restrict access to the backend
 Sessions live in the server process. They expire after 30 minutes of inactivity or 12 hours total. Logout ends the session and closes its WebSockets. Restarting the process signs everyone out. When login is enabled, reload the page and sign in with your existing `SERVER_PASS`. Keep your existing data directory and configuration. The app ignores `SERVER_SECRET` and `TOKEN_EXPIRED_TIME`, so you can leave them in place. Clients using the former JWT API need to adopt cookie sessions.
 
 Leave `ENABLE_AUTH` unset or empty for open access. Anyone who can reach the app can use it without signing in. Any nonempty value (including `0` or `false`) enables password login, as in previous releases.
+
+### Electerm Remote viewer
+
+Start sharing in the Electerm desktop app. Open Electerm Web over HTTPS or on localhost in a WebRTC-capable browser. Select an **Electerm Remote** bookmark, or paste a link such as `electerm-remote://192.168.1.10:7443` into Quick Connect. Enter the desktop's temporary or static password when prompted. Closing the tab disconnects the viewer. Hosting is available in the desktop app only.
+
+Use a trusted web server. It receives the remote password over the app's WebSocket and authenticates to the desktop using OPAQUE over TLS. The server must reach the desktop's private IPv4 address on the signaling port (default TCP 7443). Loopback addresses refer to the web server. The browser also needs direct WebRTC connectivity to the desktop for video and input. A reverse proxy for the web app alone cannot relay that traffic.
 
 ### Login extensions
 

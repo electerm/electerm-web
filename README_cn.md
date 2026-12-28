@@ -66,6 +66,7 @@ electerm 是一款开源终端，支持 SSH、SFTP、Telnet、串口、RDP、VNC
 ## 功能
 
 - 可作为终端/文件管理器，以及 ssh/sftp/ftp/telnet/serialport/RDP/VNC/Spice 客户端
+- 通过 [Electerm Remote 查看器](#electerm-remote-查看器)连接局域网中的 Electerm 桌面端
 - 🇺🇸 🇨🇳 🇧🇷 🇷🇺 🇪🇸 🇫🇷 🇹🇷 🇭🇰 🇯🇵 🇸🇦 🇩🇪 🇰🇷 🇮🇩 🇵🇱 🇭🇺 🇺🇦 🇸🇪 支持多语言（[electerm-locales](https://github.com/electerm/electerm-locales)，欢迎贡献/修复）
 - 双击即可直接编辑（小）远程文件
 - 全类型认证方式: publicKey, password, ssh agent, 证书, otp, netbird 等
@@ -226,6 +227,12 @@ DISABLE_LOCAL_TERMINAL=1
 ```
 
 浏览器会话在空闲 30 分钟或累计 12 小时后过期。退出登录或重启服务器会使会话失效，并断开对应的 WebSocket。已启用登录的用户升级后，刷新页面并使用原有 SERVER_PASS 重新登录。保留原有数据目录和配置即可，旧的 SERVER_SECRET 和 TOKEN_EXPIRED_TIME 可以留在配置中。使用旧 JWT 接口的客户端需要改用 Cookie 会话。不设置 ENABLE_AUTH 或留空时，任何能访问应用的人都可以直接使用。任何非空值（包括 0 和 false）均启用密码登录，与旧版本一致。远程使用时，在反向代理启用 TLS，并限制后端访问。默认按请求的 Host 校验浏览器来源。请让代理保留外部主机名和端口，或通过可选的 `PUBLIC_ORIGIN` 指定浏览器使用的 HTTPS 来源。
+
+### Electerm Remote 查看器
+
+在 Electerm 桌面端启动共享，用支持 WebRTC 的浏览器通过 HTTPS 或 localhost 打开 Electerm Web。选择 **Electerm Remote** 书签，或在快速连接中粘贴 `electerm-remote://192.168.1.10:7443` 这样的链接。按提示输入桌面端的临时密码或固定密码。关闭标签页即可断开连接。只有桌面端可以发起桌面共享。
+
+请使用可信的 Web 服务器。服务器通过应用的 WebSocket 接收远程密码，再通过 TLS 和 OPAQUE 向桌面端验证身份。服务器需要能访问桌面端的局域网 IPv4 地址和信令端口（默认 TCP 7443）。回环地址指向 Web 服务器本机。浏览器还需要通过 WebRTC 直连桌面端来传输画面和输入事件，仅配置 Web 应用的反向代理无法转发这些流量。
 
 ### 登录扩展
 
