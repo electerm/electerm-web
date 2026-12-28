@@ -17,16 +17,16 @@ export class VncClipboardSync extends SharedClipboardSync {
     // pass the event directly and must never prompt for clipboard access.
     this.send = event => {
       if (!event) return this.paste()
-      if (!this.cancelPaste && this.read() !== this.cacheAtPaste) sendCached()
+      if (!this.cancelPaste && window.pre.getClipboardRevision() !== this.revisionAtPaste) sendCached()
     }
   }
 
   paste () {
     const rfb = this.getRfb()
     if (!rfb || rfb.viewOnly || this.cancelPaste) return
-    // An external copy can make the app's synchronous cache stale. Don't
-    // send it again on a subsequent click, even if permission was denied.
-    this.cacheAtPaste = this.read()
+    // An external copy can make the app's synchronous cache stale. Ignore
+    // it until the next in-app copy, even if that copy has identical text.
+    this.revisionAtPaste = window.pre.getClipboardRevision()
     if (!navigator.clipboard?.readText) return
 
     // noVNC processes the key in the same event dispatch. Keep its outgoing

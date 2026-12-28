@@ -1,19 +1,24 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import { VncClipboardSync } from '../../src/client/web-components/vnc-clipboard.js'
 
+globalThis.window = { api: {}, et: {} }
+await import('../../src/client/web-components/web-pre.js')
+after(() => { delete globalThis.window })
+
 function session (t, readText) {
-  const clipboard = { readText: t.mock.fn(readText) }
+  const clipboard = { readText: t.mock.fn(readText), writeText: async () => {} }
   Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true })
   t.after(() => { delete navigator.clipboard })
+  window.pre.writeClipboard('old in-app copy')
   const sent = []
   const rfb = {
     clipboardPasteFrom: text => sent.push(['clipboard', text]),
     sendKey: (...keys) => sent.push(keys)
   }
   const sync = new VncClipboardSync({
-    read: () => 'old in-app copy',
-    write: () => {},
+    read: window.pre.readClipboard,
+    write: window.pre.writeClipboard,
     isMac: true,
     getRfb: () => rfb
   })
@@ -55,6 +60,19 @@ test('VNC sends current browser clipboard text before paste and modifier release
   assert.deepEqual(sent[4], ['clipboard', 'new external copy'])
 })
 
+test('a later in-app copy of the same text resumes VNC mouse sync', async t => {
+  const { key, click, sent, reads } = session(t, async () => 'A')
+  await window.pre.writeClipboard('A')
+  key()
+  await Promise.resolve()
+  for (const value of ['B', 'A']) {
+    await window.pre.writeClipboard(value)
+    click()
+  }
+  assert.deepEqual(sent, [['clipboard', 'A'], ['clipboard', 'B'], ['clipboard', 'A']])
+  assert.equal(reads(), 1)
+})
+
 test('VNC skips stale text on denied reads and only reads for trusted paste shortcuts', async t => {
   const { key, click, rfb, sent, reads } = session(t, async () => { throw new Error('denied') })
   key({ key: 'Control' })
@@ -71,6 +89,9 @@ test('VNC skips stale text on denied reads and only reads for trusted paste shor
   click()
   assert.equal(reads(), 1)
   assert.deepEqual(sent, [[65379, 'Insert', true]])
+  await window.pre.writeClipboard('old in-app copy')
+  click()
+  assert.deepEqual(sent[1], ['clipboard', 'old in-app copy'])
 })
 
 test('VNC cancels an outstanding clipboard read on disconnect', async t => {

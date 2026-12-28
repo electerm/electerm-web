@@ -36,6 +36,7 @@ function decodeBase64String (base64String) {
 }
 
 window.log = window.console
+let clipboardRevision = 0
 
 window.pre = {
   resolve: (...args) => {
@@ -57,9 +58,11 @@ window.pre = {
   readClipboard: () => {
     return window.et.clipboard || ''
   },
+  getClipboardRevision: () => clipboardRevision,
 
   writeClipboard: str => {
     window.et.clipboard = str
+    clipboardRevision++
     if (!navigator.clipboard) {
       window.et.showErrorMessage('Clipboard API not available')
       return
