@@ -19,7 +19,16 @@ export default defineConfig({
   // Keep preloaded chunks and assets on the same deployment path as the entry.
   base: './',
   plugins: [
-    // commonjs(),
+    {
+      name: 'web-xterm',
+      enforce: 'pre',
+      resolveId (source, importer) {
+        // Both live terminals and paused views use the renderer's lazy loader.
+        if (source === '@xterm/xterm' && importer?.endsWith('/terminal/xterm-loader.js')) {
+          return resolve(cwd, 'src/client/web-components/web-xterm.ts')
+        }
+      }
+    },
     settingsExtensions(),
     remoteViewer(),
     react({ include: /\.(mdx|js|jsx|ts|tsx|mjs)$/ })

@@ -81,6 +81,7 @@ test('the production bootstrap initializes window.pre before loading shared UI c
   })
   const files = new Map(output.map(item => [item.fileName, item]))
   assert.ok(output.some(chunk => chunk.moduleIds?.some(id => /web-components[\\/]vnc-clipboard\.ts$/.test(id))))
+  assert.ok(output.some(chunk => chunk.moduleIds?.some(id => /web-components[\\/]web-xterm\.ts$/.test(id))))
   const manifest = JSON.parse(files.get('.vite/manifest.json').source)
   const { styles, preloadChunks } = rendererAssets(manifest)
   assert.ok(styles.length > 0)

@@ -69,6 +69,37 @@ test('CSS zoom and split layout use the same mobile breakpoint in both direction
   assert.deepEqual([store.innerWidth, store.height, store.isMobile, store.layout], [747, 800, false, 'c2'])
 })
 
+test('terminal selection, mouse reporting and drag scrolling use unzoomed cell offsets', async t => {
+  const { adaptTerminalMouse } = await import('../../src/client/web-components/xterm-mouse.ts')
+  let zoom = 1
+  globalThis.window = { api: { getZoomFactor: () => zoom } }
+  t.after(() => { delete globalThis.window })
+  const element = { getBoundingClientRect: () => ({ left: 50, top: 30 }) }
+  const mouse = {
+    getCoords (event, target, cols, rows, selection) {
+      const { left, top } = target.getBoundingClientRect()
+      return [event.clientX - left, event.clientY - top, cols, rows, selection]
+    },
+    getMouseReportCoords (event) {
+      return [Math.floor((event.clientX - 50) / 10), Math.floor((event.clientY - 30) / 20)]
+    }
+  }
+  const selection = {
+    _screenElement: element,
+    _getMouseEventScrollAmount (event) { return Math.max(0, event.clientY - 30 - 80) }
+  }
+  const term = { _core: { _mouseCoordsService: mouse, _selectionService: selection } }
+  adaptTerminalMouse(term)
+  adaptTerminalMouse(term)
+  for (zoom of [1, 1.5, 0.75]) {
+    const point = Object.freeze({ clientX: 50 + 72 * zoom, clientY: 30 + 68 * zoom })
+    assert.deepEqual(mouse.getCoords(point, element, 40, 4, true), [72, 68, 40, 4, true])
+    assert.deepEqual(mouse.getMouseReportCoords(point, element), [7, 3])
+    assert.equal(selection._getMouseEventScrollAmount(point), 0)
+    assert.equal(selection._getMouseEventScrollAmount({ ...point, clientY: 30 + 90 * zoom }), 10)
+  }
+})
+
 test('the worker handles blocked connections and routes immediate and concurrent SFTP replies', async t => {
   const worker = new EventTarget()
   const output = []
