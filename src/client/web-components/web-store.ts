@@ -1,5 +1,5 @@
 import { manage } from '@electerm/manate'
-import { mobileBreakpoint } from '../electerm-react/common/constants'
+import { resizeWebLayout } from './web-layout.ts'
 import { StateStore } from '../electerm-react/store/store'
 import { initWsCommon } from '../electerm-react/common/fetch-from-server.js'
 import { loadWebLanguage } from './detect-language.ts'
@@ -76,15 +76,8 @@ export class Store extends StateStore {
     }
   }
 
-  storeAssign (updates: Record<string, unknown>) {
-    // CSS zoom changes the layout viewport but leaves window.innerWidth and
-    // innerHeight in unscaled pixels. Convert the renderer's resize snapshot.
-    if ('innerWidth' in updates && 'height' in updates && 'isMobile' in updates) {
-      const factor = window.api.getZoomFactor()
-      const innerWidth = Math.round(window.innerWidth / factor)
-      updates = { ...updates, innerWidth, height: Math.round(window.innerHeight / factor), isMobile: innerWidth <= mobileBreakpoint }
-    }
-    super.storeAssign(updates)
+  onResize () {
+    resizeWebLayout()
   }
 
   async initApp () {

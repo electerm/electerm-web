@@ -179,7 +179,14 @@ async function onMsg (event: MessageEvent<WorkerRequest>) {
   }
 }
 
-self.addEventListener('message', onMsg)
+self.addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
+  onMsg(event).catch(error => {
+    // A blocked WebSocket constructor throws before a close event can fire.
+    const { data } = event
+    if (data.action === 'create') send({ action: 'close', id: data.id })
+    else console.error('Worker message failed', error)
+  })
+})
 setTimeout(() => {
   send({
     action: 'worker-init'

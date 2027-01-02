@@ -3,6 +3,8 @@
 declare module '*/electerm-react/store/store' {
   export class StateStore {
     height: number
+    layout: string
+    setLayout(layout: string): void
     configLoaded: boolean
     _config: WebConfig
     readonly config: WebConfig
@@ -21,8 +23,12 @@ declare module '*/electerm-react/common/fetch-from-server.js' {
   export function initWsCommon(): Promise<void>
 }
 
-declare module '*/electerm-react/common/constants' {
+declare module '*/electerm-react/common/constants/layout.js' {
   export const mobileBreakpoint: number
+  export const splitMap: { c1: 'c1' }
+}
+
+declare module '*/electerm-react/common/constants' {
   export const logoPath2: string
   export const typeMap: { local: 'local' }
 }

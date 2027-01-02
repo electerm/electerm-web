@@ -43,7 +43,33 @@ test('reconnecting the common socket restores only current browser listeners', a
   assert.ok(!callbacks.has(removed))
 })
 
-test('the worker routes concurrent and immediate file replies without retaining SFTP data', async t => {
+test('CSS zoom and split layout use the same mobile breakpoint in both directions', async t => {
+  const { resizeWebLayout } = await import('../../src/client/web-components/web-layout.ts')
+  let zoom = 1.5
+  const store = {
+    layout: 'c2',
+    storeAssign (update) { Object.assign(this, update) },
+    setLayout (layout) { this.layout = layout }
+  }
+  globalThis.window = {
+    store,
+    innerWidth: 800,
+    innerHeight: 600,
+    screen: { width: 1920, height: 1080 },
+    api: { getZoomFactor: () => zoom },
+    requestAnimationFrame: callback => callback()
+  }
+  t.after(() => { delete globalThis.window })
+  resizeWebLayout()
+  assert.deepEqual([store.innerWidth, store.height, store.isMobile, store.layout], [533, 400, true, 'c1'])
+  window.innerWidth = 560
+  zoom = 0.75
+  store.setLayout('c2')
+  resizeWebLayout()
+  assert.deepEqual([store.innerWidth, store.height, store.isMobile, store.layout], [747, 800, false, 'c2'])
+})
+
+test('the worker handles blocked connections and routes immediate and concurrent SFTP replies', async t => {
   const worker = new EventTarget()
   const output = []
   const ready = Promise.withResolvers()
@@ -55,8 +81,9 @@ test('the worker routes concurrent and immediate file replies without retaining 
   let socket
   globalThis.self = worker
   globalThis.WebSocket = class extends EventTarget {
-    constructor () {
+    constructor (url) {
       super()
+      if (new URL(url).pathname === '/common/s') throw new DOMException('Blocked', 'SecurityError')
       socket = this
       queueMicrotask(() => this.onopen())
     }
@@ -77,6 +104,9 @@ test('the worker routes concurrent and immediate file replies without retaining 
   const send = data => worker.dispatchEvent(new MessageEvent('message', { data: { wsId: 'files', ...data } }))
   await import('../../src/client/entry-web/worker.ts')
   await ready.promise
+  send({ action: 'create', id: 's', persist: true, args: ['common', 's', '', { host: 'localhost', port: 80 }] })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(output.splice(0), [{ action: 'close', id: 's' }])
   send({ action: 'create', id: 'files', args: ['sftp', 'files', 'session', { host: 'localhost', port: 80 }] })
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(output.at(-1).action, 'create')
