@@ -1,4 +1,4 @@
-import { mobileBreakpoint, splitMap } from '../electerm-react/common/constants/layout.js'
+import { mobileBreakpoint, settingPanelMobileBreakpoint, splitMap } from '../electerm-react/common/constants/layout.js'
 
 let scheduled = false
 
@@ -13,6 +13,7 @@ export function resizeWebLayout () {
     const factor = window.api.getZoomFactor()
     const innerWidth = Math.round(window.innerWidth / factor)
     const isMobile = innerWidth <= mobileBreakpoint
+    window.document.documentElement.classList.toggle('web-narrow-settings', innerWidth <= settingPanelMobileBreakpoint)
     store.storeAssign({
       innerWidth,
       height: Math.round(window.innerHeight / factor),

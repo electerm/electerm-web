@@ -5,6 +5,7 @@ import { resolve } from 'path'
 import def from './def.js'
 import settingsExtensions from './settings-extensions.js'
 import remoteViewer from './remote-viewer.js'
+import webViewport from './web-viewport.js'
 
 function buildInput () {
   return {
@@ -19,16 +20,7 @@ export default defineConfig({
   // Keep preloaded chunks and assets on the same deployment path as the entry.
   base: './',
   plugins: [
-    {
-      name: 'web-xterm',
-      enforce: 'pre',
-      resolveId (source, importer) {
-        // Both live terminals and paused views use the renderer's lazy loader.
-        if (source === '@xterm/xterm' && importer?.endsWith('/terminal/xterm-loader.js')) {
-          return resolve(cwd, 'src/client/web-components/web-xterm.ts')
-        }
-      }
-    },
+    webViewport(),
     settingsExtensions(),
     remoteViewer(),
     react({ include: /\.(mdx|js|jsx|ts|tsx|mjs)$/ })

@@ -46,6 +46,7 @@ test('reconnecting the common socket restores only current browser listeners', a
 test('CSS zoom and split layout use the same mobile breakpoint in both directions', async t => {
   const { resizeWebLayout } = await import('../../src/client/web-components/web-layout.ts')
   let zoom = 1.5
+  const widths = []
   const store = {
     layout: 'c2',
     storeAssign (update) { Object.assign(this, update) },
@@ -53,6 +54,7 @@ test('CSS zoom and split layout use the same mobile breakpoint in both direction
   }
   globalThis.window = {
     store,
+    document: { documentElement: { classList: { toggle: (name, value) => widths.push([name, value]) } } },
     innerWidth: 800,
     innerHeight: 600,
     screen: { width: 1920, height: 1080 },
@@ -67,6 +69,38 @@ test('CSS zoom and split layout use the same mobile breakpoint in both direction
   store.setLayout('c2')
   resizeWebLayout()
   assert.deepEqual([store.innerWidth, store.height, store.isMobile, store.layout], [747, 800, false, 'c2'])
+  window.innerWidth = 760
+  resizeWebLayout()
+  assert.deepEqual(widths, [
+    ['web-narrow-settings', true],
+    ['web-narrow-settings', true],
+    ['web-narrow-settings', false]
+  ])
+})
+
+test('web zoom converts popup geometry to layout pixels and keeps noVNC at native scale', async t => {
+  const properties = new Map()
+  const style = { setProperty: (key, value) => properties.set(key, value) }
+  globalThis.window = { et: {}, dispatchEvent () {} }
+  globalThis.document = { documentElement: { style } }
+  globalThis.DOMRect = class {
+    constructor (x, y, width, height) {
+      Object.assign(this, { x, y, width, height })
+    }
+  }
+  t.after(() => {
+    delete globalThis.DOMRect
+    delete globalThis.document
+    delete globalThis.window
+  })
+  const { api } = await import('../../src/client/web-components/web-api.ts?geometry')
+  for (const zoom of [1.5, 0.75, 1]) {
+    api.setZoomFactor(zoom)
+    assert.equal(Number(properties.get('--web-surface-zoom')) * zoom, 1)
+    const rect = { x: 48, y: 60, width: 480, height: 360 }
+    const popup = api.layoutRect({ getBoundingClientRect: () => rect })
+    assert.deepEqual({ ...popup }, { x: 48 / zoom, y: 60 / zoom, width: 480 / zoom, height: 360 / zoom })
+  }
 })
 
 test('terminal selection, mouse reporting and drag scrolling use unzoomed cell offsets', async t => {

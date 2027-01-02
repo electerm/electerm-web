@@ -163,9 +163,15 @@ export const api = {
       })
   },
   getZoomFactor: () => Number(document.documentElement.style.zoom) || 1,
+  layoutRect: (element: Element) => {
+    const { x, y, width, height } = element.getBoundingClientRect()
+    const zoom = api.getZoomFactor()
+    return new DOMRect(x / zoom, y / zoom, width / zoom, height / zoom)
+  },
   setZoomFactor: (factor: number) => {
     if (!Number.isFinite(factor) || factor <= 0 || factor === api.getZoomFactor()) return
     document.documentElement.style.zoom = String(factor)
+    document.documentElement.style.setProperty('--web-surface-zoom', String(1 / factor))
     window.dispatchEvent(new Event('resize'))
   },
   openDialog: (opts: DialogOptions) =>

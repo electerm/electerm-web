@@ -96,6 +96,8 @@ test('the production bootstrap initializes window.pre before loading shared UI c
   // The renderer delegates horizontal gestures to native tab scrolling.
   // The web override must hide only the scrollbar, including in Firefox.
   const css = styles.map(name => files.get(name).source).join('\n')
+  assert.match(css, /\.vnc-session-mount\s*\{[^}]*zoom:\s*var\(--web-surface-zoom/)
+  assert.match(css, /\.web-narrow-settings\)\s+\.setting-row-right\s*\{[^}]*display:\s*none/)
   assert.match(css, /\.tabs-inner\s*\{[^}]*scrollbar-width:\s*none/)
   assert.doesNotMatch(css, /\.tabs-inner\s*\{[^}]*overflow(?:-x)?:\s*(?:hidden|clip)/)
   // The picker filters dotfiles until the address bar's eye button is clicked.

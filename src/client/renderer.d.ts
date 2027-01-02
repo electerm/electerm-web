@@ -25,6 +25,7 @@ declare module '*/electerm-react/common/fetch-from-server.js' {
 
 declare module '*/electerm-react/common/constants/layout.js' {
   export const mobileBreakpoint: number
+  export const settingPanelMobileBreakpoint: number
   export const splitMap: { c1: 'c1' }
 }
 
