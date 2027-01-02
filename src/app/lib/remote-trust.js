@@ -5,6 +5,7 @@ import { createHash, X509Certificate } from 'node:crypto'
 import { once } from 'node:events'
 import { isIP } from 'node:net'
 import { dbAction } from './db.js'
+import { getAgentCAOptions } from './system-ca.js'
 
 function parseRemoteServer (address) {
   if (typeof address !== 'string' || address === 'official') return null
@@ -88,7 +89,12 @@ function untrustedLeaf (code) {
 // check of the pin on its own TLS connection.
 async function inspect (host, port, signal) {
   const socket = tls.connect({
-    host, port, signal, servername: isIP(host) ? undefined : host, rejectUnauthorized: false
+    ...getAgentCAOptions(),
+    host,
+    port,
+    signal,
+    servername: isIP(host) ? undefined : host,
+    rejectUnauthorized: false
   })
   try {
     await once(socket, 'secureConnect')
@@ -109,7 +115,7 @@ async function inspect (host, port, signal) {
 function verifiedOptions (peer, expected) {
   if (!expected) {
     if (!peer.authorized) throw new Error('Verify the remote server fingerprint first.')
-    return {}
+    return getAgentCAOptions()
   }
   if (peer.fingerprint !== expected) {
     throw new Error('Server fingerprint changed. Connection blocked. Verify the new key with the server operator. Expected SHA256:' +
@@ -119,7 +125,7 @@ function verifiedOptions (peer, expected) {
     agent: false,
     rejectUnauthorized: true,
     // Only this socket can anchor its chain at the verified non-CA leaf.
-    ...(peer.authorized ? {} : { ca: peer.cert.toString(), allowPartialTrustChain: true }),
+    ...(peer.authorized ? getAgentCAOptions() : { ca: peer.cert.toString(), allowPartialTrustChain: true }),
     checkServerIdentity (host, cert) {
       if (fingerprint(new X509Certificate(cert.raw)) !== expected) return new Error('Remote server fingerprint changed.')
       if (peer.authorized) return tls.checkServerIdentity(host, cert)

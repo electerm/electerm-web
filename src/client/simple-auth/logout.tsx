@@ -8,7 +8,7 @@ export default auto(function Logout (props: { store: WebStore }) {
   const handleLogout = async () => {
     try {
       await window.api.fetch('/api/logout', { method: 'POST' })
-      window.api.reload()
+      window.api.sessionEnded()
     } catch (error) {
       props.store.onError(error)
     }

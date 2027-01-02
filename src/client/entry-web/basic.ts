@@ -75,7 +75,7 @@ async function load () {
   }
   await loadWorker()
   window.worker.addEventListener('message', event => {
-    if (event.data?.action === 'session-ended') window.api.reload()
+    if (event.data?.action === 'session-ended') window.api.sessionEnded()
   })
   window.worker.postMessage({
     action: 'init-url',

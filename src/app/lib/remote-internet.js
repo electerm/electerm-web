@@ -5,6 +5,7 @@ import { Duplex } from 'node:stream'
 import { once } from 'node:events'
 import WebSocket from 'ws'
 import * as trust from './remote-trust.js'
+import { getAgentCAOptions } from './system-ca.js'
 import { viewerLogin } from './remote-viewer-login.js'
 
 const official = 'remote.electerm.org'
@@ -154,7 +155,7 @@ export function createInternetViewer (address, notify, expected) {
 
   async function open (hello) {
     if (closed) return
-    if (!trust.canPinRemoteServer(host)) return upgrade(hello)
+    if (!trust.canPinRemoteServer(host)) return upgrade(hello, scheme === 'wss' ? getAgentCAOptions() : {})
     deadline(15000)
     const peer = await trust.inspect(host, port, controller.signal)
     const saved = await trust.lookup(server)
@@ -223,7 +224,7 @@ export function createInternetViewer (address, notify, expected) {
     })
     socket.on('error', async err => {
       if (closed || ws !== socket) return
-      if (opened || refreshed || !verification?.ca || !trust.untrustedLeaf(err.code)) {
+      if (opened || refreshed || !verification?.allowPartialTrustChain || !trust.untrustedLeaf(err.code)) {
         return close('Remote server connection failed. ' + err.message)
       }
       // The leaf used as the trust anchor may have been renewed since the

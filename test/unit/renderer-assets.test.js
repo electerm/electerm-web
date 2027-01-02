@@ -97,6 +97,8 @@ test('the production bootstrap initializes window.pre before loading shared UI c
   const css = styles.map(name => files.get(name).source).join('\n')
   assert.match(css, /\.tabs-inner\s*\{[^}]*scrollbar-width:\s*none/)
   assert.doesNotMatch(css, /\.tabs-inner\s*\{[^}]*overflow(?:-x)?:\s*(?:hidden|clip)/)
+  // The picker filters dotfiles until the address bar's eye button is clicked.
+  assert.doesNotMatch(css, /\.file-dialog-header[^{}]*\.anticon-eye(?:-invisible)?\b[^{}]*\{[^}]*display:\s*none/)
   // Keep the worker entry independent of the DOM and renderer chunks.
   const worker = manifest['src/client/entry-web/worker.ts']
   assert.deepEqual(files.get(worker.file).imports, [])

@@ -74,15 +74,20 @@ function keepEveryListener (ws: CommonSocket) {
   if (typeof ws.addEventListener !== 'function') {
     return
   }
-  const registered: { type: string, cb: SocketListener }[] = []
+  const registered = new Map<SocketListener, string>()
   if (typeof ws.cb === 'function') {
-    registered.push({ type: 'message', cb: ws.cb })
+    registered.set(ws.cb, 'message')
   }
   const add = ws.addEventListener
+  const remove = ws.removeEventListener
+  ws.removeEventListener = function (type, cb) {
+    if (registered.get(cb) === type) registered.delete(cb)
+    return remove.call(this, type, cb)
+  }
   ws.addEventListener = function (...args) {
     if (!args.length) {
       // reconnect: restore every listener we know about, not just the last
-      registered.forEach(({ type, cb }) => {
+      registered.forEach((type, cb) => {
         try {
           add.call(this, type, cb)
         } catch (e) {
@@ -92,9 +97,8 @@ function keepEveryListener (ws: CommonSocket) {
       return
     }
     const [type = 'message', cb = this.cb] = args
-    if (typeof cb === 'function' && !registered.some(e => e.cb === cb)) {
-      registered.push({ type, cb })
-    }
+    if (!cb || registered.has(cb)) return
+    registered.set(cb, type)
     return add.call(this, type, cb)
   }
 }
@@ -130,15 +134,18 @@ function dialog<T> (type: 'openDialog' | 'saveDialog', data: DialogOptions, canc
 
 // Logout returns an HTTP response and closes each session socket. Both paths
 // can request navigation before the first reload has replaced this document.
-let reloading = false
-function reload () {
-  if (reloading) return
-  reloading = true
+let sessionClosed = false
+function sessionEnded () {
+  if (sessionClosed) return
+  sessionClosed = true
+  // The session has already been revoked. The renderer's exit confirmation
+  // would let a user cancel the reload and stay on a disconnected page.
+  window.onbeforeunload = null
   window.location.reload()
 }
 
 export const api = {
-  reload,
+  sessionEnded,
   onRemoteDesktop,
   remoteViewerActivity,
   remoteViewerError,
@@ -200,7 +207,7 @@ export const api = {
     } else if (func === 'closeApp') {
       return window.close()
     } else if (func === 'restart') {
-      return reload()
+      return window.location.reload()
     }
     return window.wsFetch({
       action: 'runSync',

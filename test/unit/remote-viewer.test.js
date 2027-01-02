@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { EventEmitter, once } from 'node:events'
+import https from 'node:https'
 import { connect } from 'node:net'
 import { createInterface } from 'node:readline'
 import { createServer } from 'node:tls'
@@ -80,15 +81,19 @@ function registration (password) {
   return { serverSetup, userIdentifier, registrationRecord }
 }
 
-function certificate () {
+function certificate ({ issuer, ca = false } = {}) {
   const { pki, md } = forge
   const { privateKey, publicKey } = pki.rsa.generateKeyPair(2048)
   const cert = pki.createCertificate()
   cert.publicKey = publicKey
   cert.validity.notAfter.setDate(cert.validity.notBefore.getDate() + 1)
-  cert.setSubject([{ name: 'commonName', value: 'test desktop' }])
-  cert.setIssuer(cert.subject.attributes)
-  cert.sign(privateKey, md.sha256.create())
+  cert.setSubject([{ name: 'commonName', value: ca ? 'test root' : 'test desktop' }])
+  cert.setIssuer(issuer ? pki.certificateFromPem(issuer.cert).subject.attributes : cert.subject.attributes)
+  cert.setExtensions([
+    { name: 'basicConstraints', cA: ca },
+    { name: 'subjectAltName', altNames: [{ type: 7, ip: host }] }
+  ])
+  cert.sign(issuer ? pki.privateKeyFromPem(issuer.key) : privateKey, md.sha256.create())
   return { key: pki.privateKeyToPem(privateKey), cert: pki.certificateToPem(cert) }
 }
 
@@ -298,4 +303,31 @@ test('custom broker requires an exact fingerprint for an untrusted certificate',
   assert.equal(options.checkServerIdentity(host, peer.cert), undefined)
   assert.equal(trust.parseRemoteServer('127.1:1234'), null)
   assert.equal(trust.canPinRemoteServer('remote.electerm.org'), false)
+})
+
+test('the broker probe and WebSocket upgrade honor the web server CA list with or without a pin', async t => {
+  const issuer = certificate({ ca: true })
+  const server = https.createServer(certificate({ issuer }))
+  const broker = new WebSocket.Server({ server })
+  server.listen(0, host)
+  await once(server, 'listening')
+  const options = https.globalAgent.options
+  const original = options.ca
+  t.after(() => {
+    if (original === undefined) delete options.ca
+    else options.ca = original
+    for (const client of broker.clients) client.terminate()
+    broker.close()
+    server.close()
+  })
+  options.ca = [issuer.cert]
+  const { port } = server.address()
+  const peer = await trust.inspect(host, port)
+  assert.equal(peer.authorized, true)
+  for (const pin of [undefined, peer.fingerprint]) {
+    const ws = new WebSocket('wss://' + host + ':' + port, trust.verifiedOptions(peer, pin))
+    await once(ws, 'open')
+    ws.close()
+    await once(ws, 'close')
+  }
 })

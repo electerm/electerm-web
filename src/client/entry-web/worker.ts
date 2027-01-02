@@ -15,13 +15,14 @@ type WorkerRequest =
   | { action: 'once' | 'removeEventListener', id: string, wsId: string }
   | { action: 'addEventListener', id: string, wsId: string, type: 'message' }
   | { action: 'close', wsId: string }
-  | { action: 's', wsId: string, args: [unknown] }
+  | { action: 's', wsId: string, args: [{ action?: string, uid?: string, id?: string }] }
 
 type Handler = (event: MessageEvent) => void
 interface Socket extends WebSocket {
   listeners: Map<string, Handler>
-  onceDisposers: Map<string, () => void>
-  once(callback: (data: unknown) => void, id: string): void
+  expect(id: string): void
+  once(id: string): void
+  cancel(id: string): void
   backlog: unknown[]
   buffer?: Handler
 }
@@ -61,56 +62,47 @@ function createWs (type: string, id: string, sftpId = '', config: SocketConfig) 
   const wsUrl = `${pre}://${origin}${path}/${type}/${id}?sftpId=${sftpId}`
   const ws = new WebSocket(wsUrl) as Socket
   ws.listeners = new Map()
-  // Buffer incoming messages until at least one `message` listener is
-  // registered. Nothing else listens on this socket before the client sends
-  // an `addEventListener` action, so anything the server sends in that window
-  // is otherwise dropped on the floor — e.g. the `session-interactive` prompt
-  // sent during SSH host-key verification on a first connect, which leaves the
-  // connection hanging forever waiting for an answer that never arrives.
+  // A prompt or progress update can arrive before the renderer subscribes.
+  // SFTP uses one-shot replies exclusively and never drains a push backlog.
   ws.backlog = []
-  ws.buffer = event => ws.backlog.push(event.data)
-  ws.addEventListener('message', ws.buffer)
-  // Pending one-shot listeners by message id. A prompt (MFA code, host key
-  // trust) can be taken back before it is ever answered -- the server then
-  // sends `session-interactive-close` for that id -- and a retried prompt
-  // re-registers, so without a way to drop the old listener every abandoned
-  // prompt would leave one behind on this long-lived socket.
-  ws.onceDisposers = new Map()
-  // Returns a disposer, same contract as the server-side ws.once.
-  ws.once = (callback, id) => {
-    // Re-registering the same id replaces the old listener instead of stacking
-    // a second one on top of it.
-    const previous = ws.onceDisposers.get(id)
-    if (previous) {
-      previous()
-    }
-    let func: Handler | null
-    const dispose = () => {
-      if (!func) {
-        return
-      }
-      ws.removeEventListener('message', func)
-      func = null
-      if (ws.onceDisposers.get(id) === dispose) {
-        ws.onceDisposers.delete(id)
-      }
-    }
-    func = (evt) => {
-      const arg = JSON.parse(evt.data)
-      if (id !== arg.id) {
-        return
-      }
-      dispose()
-      callback(arg)
-    }
-    ws.onceDisposers.set(id, dispose)
-    ws.addEventListener('message', func)
-    return dispose
+  if (type !== 'sftp') {
+    ws.buffer = event => ws.backlog.push(event.data)
+    ws.addEventListener('message', ws.buffer)
+  }
+
+  // Parse each response once regardless of the number of pending calls.
+  // A file request can precede its 'once' message. Keep only the expected
+  // reply until that listener arrives, including for very fast local servers.
+  const pending = new Map<string, { listening: boolean, reply?: object }>()
+  function onReply (event: MessageEvent) {
+    const reply = JSON.parse(event.data)
+    const slot = pending.get(reply?.id)
+    if (!slot) return
+    if (slot.listening) deliver(reply.id, reply)
+    else slot.reply = reply
+  }
+  function deliver (replyId: string, data: object) {
+    ws.cancel(replyId)
+    send({ id: replyId, wsId: id, data })
+  }
+  ws.expect = replyId => {
+    if (pending.size === 0) ws.addEventListener('message', onReply)
+    if (!pending.has(replyId)) pending.set(replyId, { listening: false })
+  }
+  ws.once = replyId => {
+    const early = pending.get(replyId)?.reply
+    if (early) return deliver(replyId, early)
+    if (pending.size === 0) ws.addEventListener('message', onReply)
+    pending.set(replyId, { listening: true })
+  }
+  ws.cancel = replyId => {
+    if (pending.delete(replyId) && pending.size === 0) ws.removeEventListener('message', onReply)
   }
   return new Promise<Socket | null>(resolve => {
     ws.onclose = event => {
       resolve(null)
-      for (const dispose of ws.onceDisposers.values()) dispose()
+      pending.clear()
+      ws.removeEventListener('message', onReply)
       if (event.code === 4001) {
         send({ action: 'session-ended' })
         return
@@ -153,20 +145,25 @@ async function onMsg (event: MessageEvent<WorkerRequest>) {
   const ws = sockets.get(wsId)
   if (!ws) return
   if (request.action === 'close') return ws.close()
-  if (request.action === 's') return ws.send(JSON.stringify(request.args[0]))
+  if (request.action === 's') {
+    const message = request.args[0]
+    if (message.action === 'sftp-func' && message.uid) ws.expect(message.uid)
+    if (message.action === 'transfer-new' && message.id) {
+      ws.expect('transfer:end:' + message.id)
+      ws.expect('transfer:err:' + message.id)
+    }
+    return ws.send(JSON.stringify(message))
+  }
 
   const { id } = request
-  if (request.action === 'once') {
-    ws.once(data => send({ id, wsId, data }), id)
-    return
-  }
+  if (request.action === 'once') return ws.once(id)
   const previous = ws.listeners.get(id)
   if (previous) {
     ws.removeEventListener('message', previous)
     ws.listeners.delete(id)
   }
   if (request.action === 'removeEventListener') {
-    ws.onceDisposers.get(id)?.()
+    ws.cancel(id)
     return
   }
   const forward = (data: unknown) => send({ wsId, id, data: { data } })
