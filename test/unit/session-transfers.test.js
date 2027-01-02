@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { EventEmitter, once } from 'node:events'
+import { EventEmitter } from 'node:events'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,6 +8,7 @@ import { FileType } from 'basic-ftp'
 import { createApprovedNames, consumeApprovedName } from '../../src/app/common/approved-file-names.js'
 import { fsExport } from '../../src/app/lib/fs.js'
 import { watchFile, unwatchFile } from '../../src/app/lib/watch-file.js'
+import { initWs } from '../../src/app/server/dispatch-center.js'
 import { FtpSession } from '../../src/app/server/session-ftp.js'
 import { Sftp } from '../../src/app/server/session-sftp.js'
 import { XmodemSession } from '../../src/app/server/xmodem.js'
@@ -119,12 +120,22 @@ test('file watches are isolated by browser and stop on socket close', { timeout:
   const { default: fs } = await import('node:fs')
   t.mock.method(fs, 'watchFile', (path, options, cb) => watchers.set(cb, path))
   t.mock.method(fs, 'unwatchFile', (path, cb) => watchers.delete(cb))
-  const page = () => Object.assign(new EventEmitter(), {
-    readyState: 1,
-    s (msg) { this.emit('message', msg) }
-  })
+  const routes = new Map()
+  initWs({ ws: (path, handler) => routes.set(path, handler) })
+  function page () {
+    const socket = Object.assign(new EventEmitter(), {
+      readyState: 1,
+      _socket: { setKeepAlive () {} },
+      send (json) { this.emit('sent', JSON.parse(json)) }
+    })
+    // Common sockets replace EventEmitter.once with the RPC reply helper.
+    routes.get('/common/s')(socket)
+    return socket
+  }
   const first = page()
   const second = page()
+  const closeListeners = second.listenerCount('close')
+  const received = new Promise(resolve => second.on('sent', resolve))
   watchFile(path, first)
   watchFile(path, second)
   assert.equal(watchers.size, 2)
@@ -132,9 +143,11 @@ test('file watches are isolated by browser and stop on socket close', { timeout:
   first.emit('close')
   unwatchFile('previous', second)
   assert.equal(watchers.size, 1)
-  assert.deepEqual(await once(second, 'message'), [{ type: 'file-change', payload: 'hello' }])
+  assert.deepEqual(await received, { type: 'file-change', payload: 'hello' })
   unwatchFile(path, second)
   assert.equal(watchers.size, 0)
+  assert.equal(second.listenerCount('close'), closeListeners)
+  second.emit('close')
 })
 
 test('web file paths use the server platform and preserve drive and share roots', async t => {

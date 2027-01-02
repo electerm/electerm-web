@@ -32,7 +32,8 @@ export function watchFile (path, owner) {
   }
   fs.watchFile(path, { persistent: false }, onWatch)
   watches.set(owner, { path, stop })
-  owner.once('close', stop)
+  // Common sockets use once() for RPC replies. stop removes this listener.
+  owner.on('close', stop)
 }
 
 export function unwatchFile (path, owner) {
