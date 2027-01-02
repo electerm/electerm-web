@@ -1,4 +1,5 @@
 import { config as conf } from 'dotenv'
+import os from 'node:os'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
 
@@ -7,8 +8,9 @@ conf()
 export const cwd = process.cwd()
 export const env = process.env
 export const isProd = env.NODE_ENV === 'production'
-export const isMac = env.PLATFORM === 'darwin'
-export const isWin = env.PLATFORM === 'win32'
+const platform = env.PLATFORM || os.platform()
+export const isMac = platform === 'darwin'
+export const isWin = platform === 'win32'
 const packPath = resolve(cwd, 'package.json')
 export const pack = JSON.parse(readFileSync(packPath).toString())
 export const version = pack.version

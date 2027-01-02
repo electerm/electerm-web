@@ -150,6 +150,23 @@ test('file watches are isolated by browser and stop on socket close', { timeout:
   second.emit('close')
 })
 
+test('the development picker uses Windows paths without a PLATFORM override', async t => {
+  const { default: os } = await import('node:os')
+  t.mock.method(os, 'platform', () => 'win32')
+  const platform = process.env.PLATFORM
+  process.env.PLATFORM = ''
+  t.after(() => {
+    if (platform === undefined) delete process.env.PLATFORM
+    else process.env.PLATFORM = platform
+    delete globalThis.window
+  })
+  const { isWin } = await import('../../build/vite/common.js?windows')
+  globalThis.window = { et: { isWin } }
+  const path = await import('../../src/client/web-components/path.ts')
+  assert.equal(path.resolve('C:\\Users\\alice', '..'), 'C:\\Users')
+  assert.equal(path.basename('C:\\Users\\alice'), 'alice')
+})
+
 test('web file paths use the server platform and preserve drive and share roots', async t => {
   const path = await import('../../src/client/web-components/path.ts')
   globalThis.window = { et: { isWin: true } }
