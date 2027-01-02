@@ -2,6 +2,21 @@ import { resolve } from 'node:path'
 import { normalizePath } from 'vite'
 import { cwd } from './common.js'
 
+function layoutRect (element) {
+  return [`${element}.getBoundingClientRect()`, `window.api.layoutRect(${element})`]
+}
+
+function viewportSize (count = 1) {
+  return [
+    ['window.innerWidth', 'window.store.innerWidth', count],
+    ['window.innerHeight', 'window.store.height', count]
+  ]
+}
+
+function layoutPixels (value) {
+  return [value, `(${value}) / window.api.getZoomFactor()`]
+}
+
 // Browser CSS zoom changes layout pixels, but viewport media queries and
 // client coordinates stay in browser pixels. Adapt only the renderer code
 // crossing that boundary. Keep percentage drags relative to the original rect.
@@ -18,30 +33,35 @@ export default function webViewport () {
       ["unit === '%' ? 100 / total : 1", "unit === '%' ? 100 / total : 1 / window.api.getZoomFactor()"]
     ]],
     ['components/tabs/tab-strip-drag.js', [
-      ['e.clientX - row.getBoundingClientRect().left', '(e.clientX - row.getBoundingClientRect().left) / window.api.getZoomFactor()']
+      layoutPixels('e.clientX - row.getBoundingClientRect().left')
     ]],
     ['components/common/input-context-menu.jsx', [
-      ['x: event.clientX, y: event.clientY', 'x: event.clientX / window.api.getZoomFactor(), y: event.clientY / window.api.getZoomFactor()']
+      layoutPixels('event.clientX'), layoutPixels('event.clientY')
     ]],
     ['components/terminal/unix-timestamp-tooltip.jsx', [
-      ['this._mouseX = e.clientX', 'this._mouseX = e.clientX / window.api.getZoomFactor()'],
-      ['this._mouseY = e.clientY', 'this._mouseY = e.clientY / window.api.getZoomFactor()']
+      layoutPixels('e.clientX'), layoutPixels('e.clientY')
     ]],
-    ['components/tabs/add-btn.jsx', [
-      ['this.addBtnRef.current.getBoundingClientRect()', 'window.api.layoutRect(this.addBtnRef.current)'],
-      ['window.innerWidth', 'window.store.innerWidth'],
+    ['components/tabs/add-btn.jsx', [layoutRect('this.addBtnRef.current'), ...viewportSize()]],
+    ['components/tabs/add-btn-menu.jsx', viewportSize()],
+    ['components/terminal/mixins/term-suggestions.js', [layoutRect('termElement')]],
+    ['components/terminal/terminal-command-dropdown.jsx', viewportSize(2)],
+    // scrollTop, CSS offsets and measured row sizes are in layout pixels.
+    ['components/setting-panel/settings-page.jsx', [layoutRect('target'), layoutRect('header.current')]],
+    ['components/sftp/list-table-ui.jsx', [layoutRect('content'), layoutRect('section')]],
+    ['components/sftp/file-item.jsx', [layoutPixels('windowHeight - clientY')]],
+    ['components/footer/cmd-history.jsx', [
+      layoutRect('panel'), layoutRect('row'), layoutRect('el'),
       ['window.innerHeight', 'window.store.height']
     ]],
-    ['components/tabs/add-btn-menu.jsx', [
-      ['window.innerWidth', 'window.store.innerWidth'],
-      ['window.innerHeight', 'window.store.height']
+    ['components/quick-commands/qm-run-status.jsx', [
+      ['el.getBoundingClientRect().width', 'window.api.layoutRect(el).width']
     ]],
-    ['components/terminal/mixins/term-suggestions.js', [
-      ['termElement.getBoundingClientRect()', 'window.api.layoutRect(termElement)']
+    ['components/terminal/shortcut-bar-keyboard.js', [
+      ['Math.ceil(covered)', 'Math.ceil(covered / window.api.getZoomFactor())']
     ]],
-    ['components/terminal/terminal-command-dropdown.jsx', [
-      ['window.innerWidth', 'window.store.innerWidth', 2],
-      ['window.innerHeight', 'window.store.height', 2]
+    ['common/touch-drag.js', [
+      ['touch.clientX}px', 'touch.clientX / window.api.getZoomFactor()}px'],
+      ['touch.clientY}px', 'touch.clientY / window.api.getZoomFactor()}px']
     ]]
   ])
   return {
