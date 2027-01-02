@@ -2,6 +2,35 @@ import { test } from 'node:test'
 import { getEventListeners } from 'node:events'
 import assert from 'node:assert/strict'
 
+test('startup retries a blocked common socket and preserves static and prefixed file icons', async t => {
+  const { loadWebSession } = await import('../../src/client/web-components/web-session.ts')
+  const constants = { extIconPath: '/icons/', config: {}, fsConstants: {}, settingsLinks: [{ id: 'custom' }] }
+  globalThis.window = {
+    et: { url: path => path, wsOpened: false },
+    pre: {},
+    reqs: { fs: {} },
+    fetch: async () => Response.json(constants)
+  }
+  t.after(() => { delete globalThis.window })
+  const store = { logined: false, hasLoginForm: true, settingsLinks: [], updateConfig () {} }
+  // initWsCommon can resolve normally when the browser rejects the handshake.
+  assert.equal(await loadWebSession(store, async () => {}), false)
+  assert.equal(store.logined, false)
+  assert.equal(store.hasLoginForm, undefined)
+  assert.equal(store.authChecked, true)
+  assert.equal(store.fetchingUser, false)
+  assert.deepEqual(store.settingsLinks, [])
+  const connect = async () => { window.et.wsOpened = true }
+  assert.equal(await loadWebSession(store, connect), true)
+  assert.equal(store.logined, true)
+  assert.deepEqual(store.settingsLinks, constants.settingsLinks)
+  assert.equal(window.pre.extIconPath, '/icons/')
+
+  window.et.extIconPath = '/web/icons/'
+  assert.equal(await loadWebSession(store, connect), true)
+  assert.equal(window.pre.extIconPath, '/web/icons/')
+})
+
 test('only a revoked session skips exit confirmation and coalesces socket and HTTP reloads', async t => {
   const beforeExit = () => false
   const attempts = []

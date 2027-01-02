@@ -1,4 +1,5 @@
 import { manage } from '@electerm/manate'
+import { loadWebSession } from './web-session.ts'
 import { resizeWebLayout } from './web-layout.ts'
 import { StateStore } from '../electerm-react/store/store'
 import { initWsCommon } from '../electerm-react/common/fetch-from-server.js'
@@ -7,12 +8,6 @@ import langs from '@electerm/electerm-locales/locale-index.json'
 
 // Exclude index.mjs, which imports every language.
 const locales = import.meta.glob<WebLocale>('/node_modules/@electerm/electerm-locales/dist/esm/*_*.mjs', { import: 'default' })
-
-interface Constants {
-  config: WebConfig
-  fsConstants: Record<string, number>
-  settingsLinks?: SettingsLink[]
-}
 
 export type Credentials = string | Record<string, unknown>
 export type LoginError = '' | 'incorrectPassword' | 'tooManyAttempts' | 'loginFailed'
@@ -27,33 +22,8 @@ export class Store extends StateStore {
   activeLanguage = ''
   height = window.innerHeight
 
-  async getConstants () {
-    this.fetchingUser = true
-    try {
-      const response = await window.fetch(window.et.url('/api/get-constants'))
-      if (!response.ok) {
-        this.hasLoginForm = response.status === 401
-          ? response.headers.get('X-Electerm-Login-Form') === '1'
-          : undefined
-        return false
-      }
-      const { settingsLinks = [], ...constants }: Constants = await response.json()
-      // Runtime paths are absolute on the server. Keep the browser asset
-      // base supplied by the page, including its CDN or reverse proxy prefix.
-      Object.assign(window.pre, constants, { extIconPath: window.et.extIconPath })
-      window.reqs.fs.constants = constants.fsConstants
-      this.updateConfig(constants.config)
-      await initWsCommon()
-      this.settingsLinks = settingsLinks
-      this.logined = true
-      return true
-    } catch (error) {
-      console.error('Could not load web app settings', error)
-      return false
-    } finally {
-      this.fetchingUser = false
-      this.authChecked = true
-    }
+  getConstants () {
+    return loadWebSession(this, initWsCommon)
   }
 
   async login (credentials: Credentials): Promise<LoginError | Record<string, unknown>> {

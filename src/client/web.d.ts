@@ -46,7 +46,7 @@ interface Window {
     isWin: boolean
     hasNodePty: boolean
     authEnabled: boolean
-    extIconPath: string
+    extIconPath?: string
     iconDir?: string
     iconServePath?: string
     home?: string
@@ -54,6 +54,7 @@ interface Window {
     initTime?: number
     langs: Language[]
     startupTheme?: Record<string, string>
+    wsOpened: boolean
     commonWs?: CommonSocket
     url(path: string): string
     buildWsUrl(host: string, port: number | string | undefined, token: string | null, id: string, type?: string, extra?: string): string
