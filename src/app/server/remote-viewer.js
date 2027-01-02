@@ -1,7 +1,8 @@
 import { isIPv4 } from 'node:net'
 import { connect } from 'node:tls'
 import { createInternetViewer } from '../lib/remote-internet.js'
-import { viewerLogin } from '../lib/remote-viewer-login.js'
+import { isMobileApp } from '../lib/install-src.js'
+import { viewerLogin, webViewLogin } from '../lib/remote-viewer-login.js'
 
 const dual = 'electerm-remote/3'
 const protocols = [dual, 'electerm-remote/2']
@@ -17,14 +18,17 @@ function exchange (peer, next, fail) {
   let data = ''
   peer.setEncoding('utf8')
   peer.setKeepAlive(true, 10000)
-  peer.on('data', chunk => {
+  peer.on('data', async chunk => {
     data += chunk
     if (!next || data.length > maxSize) return fail()
     if (!data.includes('\n')) return
     try {
       const message = JSON.parse(data)
       data = ''
-      next = next(message)
+      // No second reply is valid while the WebView is processing a challenge.
+      const handle = next
+      next = null
+      next = await handle(message)
     } catch {
       fail()
     }
@@ -35,6 +39,7 @@ function exchange (peer, next, fail) {
 // No global session lookup, host commands or desktop input go through Node.
 export function remoteViewer (ws, req) {
   let socket, timeout, retry, heartbeat, internet
+  let finishLogin
   let started = false
   let closed = false
   const disconnected = { messageKey: 'remotePeerDisconnected' }
@@ -46,6 +51,8 @@ export function remoteViewer (ws, req) {
     clearTimeout(timeout)
     clearTimeout(retry)
     clearInterval(heartbeat)
+    finishLogin?.(null)
+    finishLogin = null
     internet?.close()
     socket?.destroy()
     if (ws.readyState === 1) {
@@ -82,6 +89,14 @@ export function remoteViewer (ws, req) {
     }, 25000)
   }
 
+  function credentials ({ password, requests }) {
+    if (!isMobileApp) return viewerLogin(password)
+    return webViewLogin(requests, challenge => new Promise(resolve => {
+      finishLogin = resolve
+      notify('challenge', challenge)
+    }))
+  }
+
   function dial (host, port, sdp, login, attempt = 0) {
     if (closed || ws.readyState !== 1) return close()
     let connected = false
@@ -102,8 +117,9 @@ export function remoteViewer (ws, req) {
       } catch {
         return close(authFailed)
       }
-      exchange(peer, response => {
-        const result = login.finish(peer, response)
+      exchange(peer, async response => {
+        const result = await login.finish(peer, response)
+        if (closed) return
         login = null
         send(result.request)
         return proof => {
@@ -145,7 +161,13 @@ export function remoteViewer (ws, req) {
     if (heartbeat && raw === 'activity') return
     if (typeof raw !== 'string' || raw.length > maxSize * 2) return close('Invalid viewer request.')
     try {
-      const { action, host, port, sdp, password, server, room, remoteFingerprint, value } = JSON.parse(raw)
+      const message = JSON.parse(raw)
+      const { action, host, port, sdp, server, room, remoteFingerprint, value } = message
+      if (action === 'finish' && finishLogin) {
+        const finish = finishLogin
+        finishLogin = null
+        return finish(message)
+      }
       if (internet) {
         if (action === 'trustServer') return await internet.approve(value)
         if (action === 'offer') return internet.offer(value)
@@ -157,8 +179,10 @@ export function remoteViewer (ws, req) {
       started = true
       if (room !== undefined) {
         internet = createInternetViewer(server, notify, remoteFingerprint)
+        const login = await credentials(message)
+        if (closed) return
         clearTimeout(timeout)
-        await internet.connect(room, password)
+        await internet.connect(room, login)
         return
       }
       if (!validSdp(sdp)) return close('Invalid viewer request.')
@@ -166,7 +190,7 @@ export function remoteViewer (ws, req) {
         return close({ messageKey: 'remotePrivateIpRequired' })
       }
       if (!Number.isInteger(port) || port < 1 || port > 65535) return close('Invalid Electerm Remote port.')
-      const login = await viewerLogin(password)
+      const login = await credentials(message)
       dial(host, port, sdp, login)
     } catch (error) {
       close(internet && !(error instanceof SyntaxError) ? error.message : authFailed)

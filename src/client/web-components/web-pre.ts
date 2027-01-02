@@ -1,4 +1,5 @@
 import * as path from './path.ts'
+import { initPlatform, runOnPlatform, writeText } from './platform.ts'
 
 const {
   ipcOnEvent,
@@ -54,16 +55,7 @@ export const pre = {
   writeClipboard: (str: string) => {
     window.et.clipboard = str
     clipboardRevision++
-    if (!navigator.clipboard) {
-      window.et.showErrorMessage('Clipboard API not available')
-      return
-    }
-    try {
-      return navigator.clipboard.writeText(str)
-    } catch (err) {
-      window.et.showErrorMessage('Failed to copy text: ' + err)
-      return undefined
-    }
+    return writeText(str)
   },
   readClipboardSync: async function readClipboard () {
     try {
@@ -87,7 +79,7 @@ export const pre = {
     }
   },
   runSync,
-  runGlobalAsync
+  runGlobalAsync: runOnPlatform(runGlobalAsync)
 }
 
 window.pre = pre
@@ -119,3 +111,4 @@ export function webRequire<K extends keyof typeof reqs> (name: K) {
 
 webRequire.resolve = (name: string) => name
 window.require = webRequire
+initPlatform()

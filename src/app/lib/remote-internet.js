@@ -6,7 +6,6 @@ import { once } from 'node:events'
 import WebSocket from 'ws'
 import * as trust from './remote-trust.js'
 import { getAgentCAOptions } from './system-ca.js'
-import { viewerLogin } from './remote-viewer-login.js'
 
 const official = 'remote.electerm.org'
 const protocol = 'electerm-remote/internet/1'
@@ -134,7 +133,8 @@ export function createInternetViewer (address, notify, expected) {
         const message = JSON.parse(buffer.slice(0, end))
         buffer = buffer.slice(end + 1)
         if (step === 0) {
-          login = login.finish(peer, message)
+          login = await login.finish(peer, message)
+          if (closed) return
           send(login.request)
         } else if (step === 1) {
           login.check(message)
@@ -265,9 +265,9 @@ export function createInternetViewer (address, notify, expected) {
     })
   }
 
-  async function connect (room, password) {
+  async function connect (room, credentials) {
     if (typeof room !== 'string' || (!roomId.test(room) && !staticRoom.test(room))) throw new Error('Invalid invitation.')
-    login = await viewerLogin(password)
+    login = credentials
     await open({ type: 'join', room })
   }
 

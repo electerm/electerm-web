@@ -331,3 +331,39 @@ test('the broker probe and WebSocket upgrade honor the web server CA list with o
     await once(ws, 'close')
   }
 })
+
+test('the mobile WebView keeps the password and embedded Node verifies the desktop proof', { timeout: 12000 }, async t => {
+  const { prepareLogin } = await import('../../src/mobile/overrides/client/web-components/remote-login.ts')
+  const { webViewLogin } = await import('../../src/app/lib/remote-viewer-login.js')
+  const { connect } = await import('node:tls')
+  await opaque.ready
+  for (const dual of [false, true]) {
+    const record = registration(password)
+    const records = dual ? [registration('other password'), record] : [record]
+    const server = await desktop(t, records, certificate())
+    const accepting = server.accept()
+    const client = await prepareLogin(password)
+    assert.deepEqual(Object.keys(client.credentials), ['requests'])
+    const login = webViewLogin(client.credentials.requests, client.finish)
+    const socket = connect({
+      host,
+      port: server.port,
+      minVersion: 'TLSv1.3',
+      rejectUnauthorized: false,
+      ALPNProtocols: ['electerm-remote/3', 'electerm-remote/2']
+    })
+    t.after(() => socket.destroy())
+    await once(socket, 'secureConnect')
+    const reader = createInterface({ input: socket })[Symbol.asyncIterator]()
+    socket.write(JSON.stringify(login.start(dual)) + '\n')
+    const response = JSON.parse((await reader.next()).value)
+    const result = await login.finish(socket, response)
+    assert.equal(result.request.temporary, dual)
+    socket.write(JSON.stringify(result.request) + '\n')
+    const session = await accepting
+    assert.throws(() => result.check('invalid proof'), /Authentication failed/)
+    result.check(session.response)
+    socket.destroy()
+    await session.closed
+  }
+})

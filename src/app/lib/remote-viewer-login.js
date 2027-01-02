@@ -16,6 +16,35 @@ function verify (actual, expected) {
   }
 }
 
+function bindLogin (socket, { finishLoginRequest, sessionKey, temporary }) {
+  return {
+    request: { finishLoginRequest, viewerProof: proof(sessionKey, socket, 'viewer'), temporary },
+    check: hostProof => verify(hostProof, proof(sessionKey, socket, 'host'))
+  }
+}
+
+// Embedded Node lacks WebAssembly or ICU. The WebView does the password
+// exchange and the embedded server binds the result to its own TLS socket.
+export function webViewLogin (requests, challenge) {
+  if (!Array.isArray(requests) || requests.length !== 2 ||
+    !requests.every(value => typeof value === 'string' && value.length > 0 && value.length <= 1024)) {
+    throw new Error('Invalid login requests.')
+  }
+  let dual
+  return {
+    start (both) {
+      dual = both
+      return both ? requests : requests[0]
+    },
+    async finish (socket, response) {
+      const result = await challenge(response)
+      if (typeof result?.finishLoginRequest !== 'string' || typeof result.sessionKey !== 'string' ||
+        typeof result.temporary !== 'boolean' || (result.temporary && !dual)) throw new Error('Invalid login result.')
+      return bindLogin(socket, result)
+    }
+  }
+}
+
 export async function viewerLogin (password) {
   if (!password || typeof password !== 'string' || password.length > 256) throw new Error('Enter a remote password.')
   const opaque = await import('@serenity-kit/opaque')
@@ -41,11 +70,7 @@ export async function viewerLogin (password) {
         }
       }
       if (!result) throw new Error('Authentication failed.')
-      const { finishLoginRequest, sessionKey } = result
-      return {
-        request: { finishLoginRequest, viewerProof: proof(sessionKey, socket, 'viewer'), temporary },
-        check: hostProof => verify(hostProof, proof(sessionKey, socket, 'host'))
-      }
+      return bindLogin(socket, { ...result, temporary })
     }
   }
 }
