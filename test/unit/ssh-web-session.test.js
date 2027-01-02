@@ -12,7 +12,7 @@ import { tryBind } from '../../src/app/lib/free-port.js'
 import { wsRoutes } from '../../src/app/routes/ws.js'
 import globalState from '../../src/app/server/global-state.js'
 import { firstHopOptions } from '../../src/app/server/session-ssh/hops.js'
-import { bookmarkAlgorithms, canRetryWithAltAlgorithms } from '../../src/app/server/ssh2-alg.js'
+import { bookmarkAlgorithms } from '../../src/app/server/ssh2-alg.js'
 import ssh2 from '../../src/app/server/ssh2.js'
 
 const host = '127.0.0.1'
@@ -31,14 +31,16 @@ test('reusing a jump-host bookmark keeps saved credentials with their endpoint',
   assert.deepEqual(bookmark.connectionHoppings, [jump])
 })
 
-test('both SSH attempts honor explicit bookmark algorithm preferences', () => {
+test('SSH offers compatibility choices last on the first attempt and honors per-hop restrictions', () => {
+  const defaults = bookmarkAlgorithms({})
+  assert.ok(defaults.cipher.indexOf('aes128-ctr') < defaults.cipher.indexOf('aes128-cbc'))
+  assert.ok(defaults.serverHostKey.indexOf('ssh-ed25519') < defaults.serverHostKey.indexOf('ssh-rsa'))
   const bookmark = { cipher: ['aes256-ctr', 'unknown', 'aes128-ctr'] }
-  for (const legacy of [false, true]) {
-    assert.deepEqual(bookmarkAlgorithms(bookmark, legacy).cipher, ['aes256-ctr', 'aes128-ctr'])
-    assert.throws(() => bookmarkAlgorithms({ kex: ['unknown'] }, legacy), /No supported SSH kex/)
-  }
-  assert.equal(canRetryWithAltAlgorithms(new Error('no matching C->S cipher'), bookmark), false)
-  assert.equal(canRetryWithAltAlgorithms(new Error('no matching host key format'), bookmark), true)
+  assert.deepEqual(bookmarkAlgorithms(bookmark).cipher, ['aes256-ctr', 'aes128-ctr'])
+  assert.throws(() => bookmarkAlgorithms({ kex: ['unknown'] }), { code: 'ERR_SSH_ALGORITHMS' })
+  const first = firstHopOptions({ ...bookmark, hasHopping: true, connectionHoppings: [{ cipher: ['aes192-ctr'] }] })
+  assert.deepEqual(first.cipher, ['aes192-ctr'])
+  assert.deepEqual(first.connectionHoppings[0].cipher, bookmark.cipher)
 })
 
 test('the web client can manage a live SSH tunnel and receives final output before exit', { timeout: 10000 }, async t => {
@@ -200,7 +202,8 @@ test('the web client can manage a live SSH tunnel and receives final output befo
     }
     files.send(JSON.stringify({ action: 'sftp-new', id, terminalId: pid }))
     const account = await call('connect', { terminalId: pid }, { returnAccount: true })
-    assert.deepEqual(account, { username: 'user', listPage: true, discardDirectory: true })
+    assert.match(account.fileRoute, /^[0-9a-f]{64}:sftp:utf8$/)
+    assert.deepEqual(account, { username: 'user', fileRoute: account.fileRoute, listPage: true, discardDirectory: true })
     const first = await call('listPage', '/')
     assert.equal(first.items.length, 160)
     assert.ok(first.cursor)

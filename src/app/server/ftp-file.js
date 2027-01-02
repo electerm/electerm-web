@@ -2,16 +2,16 @@ import { Readable, Writable } from 'stream'
 
 export async function readRemoteFile (client, remotePath) {
   return new Promise((resolve, reject) => {
-    let data = ''
+    const chunks = []
     const writable = new Writable({
       write (chunk, encoding, callback) {
-        data += chunk.toString()
+        chunks.push(chunk)
         callback()
       }
     })
 
     client.downloadTo(writable, remotePath)
-      .then(() => resolve(data))
+      .then(() => resolve(Buffer.concat(chunks).toString()))
       .catch(reject)
   })
 }

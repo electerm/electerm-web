@@ -1,5 +1,6 @@
 import { isIPv4 } from 'node:net'
 import { connect } from 'node:tls'
+import { createInternetViewer } from '../lib/remote-internet.js'
 import { viewerLogin } from '../lib/remote-viewer-login.js'
 
 const dual = 'electerm-remote/3'
@@ -33,7 +34,7 @@ function exchange (peer, next, fail) {
 // One authenticated browser socket owns exactly one outgoing connection.
 // No global session lookup, host commands or desktop input go through Node.
 export function remoteViewer (ws, req) {
-  let socket, timeout, retry, heartbeat
+  let socket, timeout, retry, heartbeat, internet
   let started = false
   let closed = false
   const disconnected = { messageKey: 'remotePeerDisconnected' }
@@ -45,6 +46,7 @@ export function remoteViewer (ws, req) {
     clearTimeout(timeout)
     clearTimeout(retry)
     clearInterval(heartbeat)
+    internet?.close()
     socket?.destroy()
     if (ws.readyState === 1) {
       if (value) ws.send(JSON.stringify({ type: 'closed', value }))
@@ -60,8 +62,15 @@ export function remoteViewer (ws, req) {
   function acceptAnswer (sdp) {
     if (closed || ws.readyState !== 1) return close()
     if (!validSdp(sdp)) return close('Invalid Electerm Remote answer.')
+    notify('answer', sdp)
+  }
+
+  function notify (type, value) {
+    if (closed || ws.readyState !== 1) return close()
+    if (type === 'closed') return close(value)
+    ws.send(JSON.stringify({ type, value }))
+    if (type !== 'answer') return
     clearTimeout(timeout)
-    ws.send(JSON.stringify({ type: 'answer', value: sdp }))
     // Media and input travel directly between peers. Keep idle reverse
     // proxies from dropping signaling and release a vanished browser's slot.
     let alive = true
@@ -134,19 +143,33 @@ export function remoteViewer (ws, req) {
     if (closed) return
     // trackSocket already updates the session's last-used time.
     if (heartbeat && raw === 'activity') return
-    if (started || typeof raw !== 'string' || raw.length > maxSize * 2) return close('Invalid viewer request.')
-    started = true
+    if (typeof raw !== 'string' || raw.length > maxSize * 2) return close('Invalid viewer request.')
     try {
-      const { action, host, port, sdp, password } = JSON.parse(raw)
-      if (action !== 'connect' || !validSdp(sdp)) return close('Invalid viewer request.')
+      const { action, host, port, sdp, password, server, room, remoteFingerprint, value } = JSON.parse(raw)
+      if (internet) {
+        if (action === 'trustServer') return await internet.approve(value)
+        if (action === 'offer') return internet.offer(value)
+        if (action === 'candidate') return internet.candidate(value)
+        if (action === 'active') return internet.active()
+        return close('Invalid viewer request.')
+      }
+      if (started || action !== 'connect') return close('Invalid viewer request.')
+      started = true
+      if (room !== undefined) {
+        internet = createInternetViewer(server, notify, remoteFingerprint)
+        clearTimeout(timeout)
+        await internet.connect(room, password)
+        return
+      }
+      if (!validSdp(sdp)) return close('Invalid viewer request.')
       if (typeof host !== 'string' || !isIPv4(host) || !/^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|127\.)/.test(host)) {
         return close({ messageKey: 'remotePrivateIpRequired' })
       }
       if (!Number.isInteger(port) || port < 1 || port > 65535) return close('Invalid Electerm Remote port.')
       const login = await viewerLogin(password)
       dial(host, port, sdp, login)
-    } catch {
-      close(authFailed)
+    } catch (error) {
+      close(internet && !(error instanceof SyntaxError) ? error.message : authFailed)
     }
   })
 }

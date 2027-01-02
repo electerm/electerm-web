@@ -426,6 +426,14 @@ class ElectermMCPServer {
   // log files). These methods map renderer background states onto the MCP
   // task state machine.
 
+  // Each browser page has its own task registry. A new page becoming active
+  // must never take over an earlier page's polling or cancellation.
+  taskRequest (task, toolName, args = {}, timeoutMs = 30000) {
+    const { bgTaskId: taskId, tabId, owner } = task.meta
+    const data = { toolName, args: { taskId, tabId, ...args } }
+    return this.sendToRenderer('tool-call', data, timeoutMs, owner.deref() ?? null)
+  }
+
   // onGet hook: refresh a working task from the renderer before tasks/get
   // returns it. Terminal renderer states move the task to a terminal status.
   async refreshTask (task) {
@@ -434,15 +442,11 @@ class ElectermMCPServer {
       return
     }
     try {
-      const status = await this.sendToRenderer('tool-call', {
-        toolName: 'get_background_task_status',
-        args: { taskId: bgTaskId }
-      })
+      const status = await this.taskRequest(task, 'get_background_task_status')
+      if (status.tabMoving) return
       if (status.status === 'completed') {
-        const log = await this.sendToRenderer('tool-call', {
-          toolName: 'get_background_task_log',
-          args: { taskId: bgTaskId, lines: 200 }
-        })
+        const log = await this.taskRequest(task, 'get_background_task_log', { lines: 200 })
+        if (log.tabMoving) return
         const maxOut = this.config.execMaxOutputBytes || 204800
         let stdout = log.output || ''
         let truncated = false
@@ -481,10 +485,7 @@ class ElectermMCPServer {
       return
     }
     try {
-      await this.sendToRenderer('tool-call', {
-        toolName: 'cancel_background_task',
-        args: { taskId: bgTaskId }
-      })
+      await this.taskRequest(task, 'cancel_background_task')
     } catch (_) {
       // best-effort kill — the task is marked cancelled regardless
     }
@@ -497,10 +498,7 @@ class ElectermMCPServer {
       return
     }
     try {
-      await this.sendToRenderer('tool-call', {
-        toolName: 'cleanup_background_task',
-        args: { taskId: bgTaskId }
-      }, 10000)
+      await this.taskRequest(task, 'cleanup_background_task', {}, 10000)
     } catch (_) {
       // best-effort cleanup
     }
@@ -782,13 +780,15 @@ class ElectermMCPServer {
               isError: true
             }
           }
+          const page = globalState.getCommonWs()
           const bg = await self.sendToRenderer('tool-call', {
             toolName: 'run_background_command',
             args: { command: args.command, tabId: args.tabId }
-          })
+          }, 30000, page)
           const task = self.taskManager.create({
             toolName: 'execute_electerm_command',
             meta: {
+              owner: new WeakRef(page),
               bgTaskId: bg.taskId,
               tabId: bg.tabId,
               command: args.command,

@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events'
 import { test } from 'node:test'
 import globalState from '../../src/app/server/global-state.js'
 import { ElectermMCPServer } from '../../src/app/widgets/widget-mcp-server.js'
+import { webLaunch } from '../../src/client/web-components/web-launch.ts'
 import dangerousFields from '../../src/app/common/dangerous-session-fields.js'
 import { DANGEROUS_SESSION_FIELDS, parseQuickConnect } from '../../src/client/electerm-react/common/parse-quick-connect.js'
 
@@ -113,4 +114,49 @@ test('the MCP widget advertises its listening URL and closes an active SSE strea
   assert.equal(response.headers.get('content-type'), 'text/event-stream')
   const [body] = await Promise.all([response.text(), server.stop()])
   assert.match(body, /: ping/)
+})
+
+test('background tasks keep their originating browser page and terminal', { timeout: 5000 }, async t => {
+  const server = new ElectermMCPServer({ host: '127.0.0.1', port: 0, enableTasks: true })
+  await server.start()
+  t.after(() => server.stop())
+  const page = connectPage(t)
+  const reply = result => server.onMcpResponse(page, { requestId: page.request.requestId, result })
+  const execute = server.mcpServer.tools.get('execute_electerm_command')
+  const started = execute.handler({ command: 'pwd', wait: false }, { clientSupportsTasks: true })
+  assert.equal(page.request.data.toolName, 'run_background_command')
+  const next = connectPage(t)
+  reply({ taskId: 'bg', tabId: 'original' })
+  const { task } = await started
+  const status = server.taskManager.get(task.taskId)
+  assert.equal(next.request, undefined)
+  assert.deepEqual(page.request.data, {
+    toolName: 'get_background_task_status', args: { taskId: 'bg', tabId: 'original' }
+  })
+  reply({ status: 'running' })
+  await status
+  const cancel = server.taskManager.cancel(task.taskId)
+  assert.equal(page.request.data.toolName, 'cancel_background_task')
+  assert.equal(next.request, undefined)
+  reply({})
+  await cancel
+})
+
+test('browser launch links filter nested session options and inbound SSH tunnels', () => {
+  const opts = {
+    host: 'destination',
+    agentForward: true,
+    connectionHoppings: [{ host: 'jump', agentForward: true, proxyCommand: 'ignored' }],
+    sshTunnels: [{ sshTunnel: 'dynamicForward' }, { sshTunnel: 'remoteDynamicForward' }]
+  }
+  const options = { opts: JSON.stringify(opts), setEnv: 'KEY=value', title: 'demo' }
+  const launch = webLaunch('?' + new URLSearchParams({ init: JSON.stringify({ options }) }))
+  assert.equal(launch.options.setEnv, undefined)
+  assert.equal(launch.options.title, 'demo')
+  assert.deepEqual(JSON.parse(launch.options.opts), {
+    host: 'destination',
+    connectionHoppings: [{ host: 'jump' }],
+    sshTunnels: [{ sshTunnel: 'dynamicForward' }]
+  })
+  assert.equal(webLaunch('?init=oops'), null)
 })

@@ -7,7 +7,7 @@ export default {
   // keep scrolling tmux/vim history while plain drags stay local selections.
   mouseEventsRequireAlt: false,
   // 'context' | 'paste' | 'passthrough' — see
-  // src/client/common/right-click-behavior.js
+  // src/client/electerm-react/common/right-click-behavior.js
   rightClickBehavior: 'context',
   ctrlOrMetaOpenTerminalLink: false,
   ...defaultSettings,
@@ -19,7 +19,7 @@ export default {
   favoriteThemeIds: [],
   // No `language` default on purpose. A missing `language` is the signal the
   // client uses to ask the browser (navigator.languages) and write the answer
-  // back with the rest of the config -- see web-components/web-store.js. A
+  // back with the rest of the config -- see web-components/web-store.ts. A
   // default here -- in the config or in the init db -- would look like a
   // deliberate user choice and silently win over the browser, which is exactly
   // the bug this replaces.

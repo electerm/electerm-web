@@ -14,8 +14,9 @@ import { getLogDir } from '../widgets/instance-log.js'
 // still carry the boolean, so translate it once here — where the stored
 // config first meets the defaults — and drop the dead key so the next save
 // does not write it back.
-function migrateRightClickBehavior (userConfig) {
-  if (userConfig.rightClickBehavior === undefined) {
+export function migrateUserConfig (userConfig) {
+  delete userConfig.allowMultiInstance
+  if (userConfig.rightClickBehavior === undefined && 'pasteWhenContextMenu' in userConfig) {
     userConfig.rightClickBehavior = userConfig.pasteWhenContextMenu
       ? 'paste'
       : defaultSetting.rightClickBehavior
@@ -31,7 +32,9 @@ export async function getConfig () {
   delete userConfig.host
   delete userConfig.terminalTypes
   delete userConfig.tokenElecterm
-  migrateRightClickBehavior(userConfig)
+  delete userConfig.hashedPassword
+  delete userConfig.salt
+  migrateUserConfig(userConfig)
   const config = {
     ...defaultSetting,
     ...userConfig,

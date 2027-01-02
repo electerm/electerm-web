@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
-import { once } from 'node:events'
+import { EventEmitter, once } from 'node:events'
+import { connect } from 'node:net'
 import { createInterface } from 'node:readline'
 import { createServer } from 'node:tls'
 import { test } from 'node:test'
@@ -9,9 +10,10 @@ import express from 'express'
 import forge from 'node-forge'
 import WebSocket from 'ws'
 import { createBrowserAuth } from '../../src/app/lib/browser-auth.js'
+import * as trust from '../../src/app/lib/remote-trust.js'
 import { wsRoutes } from '../../src/app/routes/ws.js'
 import { stripBasePath } from '../../src/app/server/base-path.js'
-import { onRemoteDesktop, remoteViewer, remoteViewerActivity, remoteViewerError } from '../../src/client/web-components/remote-viewer.js'
+import { onRemoteDesktop, remoteViewer, remoteViewerActivity, remoteViewerError } from '../../src/client/web-components/remote-viewer.ts'
 
 const host = '127.0.0.1'
 const offer = 'v=0\r\ns=browser\r\n'
@@ -90,9 +92,9 @@ function certificate () {
   return { key: pki.privateKeyToPem(privateKey), cert: pki.certificateToPem(cert) }
 }
 
-async function desktop (t, records, credentials) {
+async function desktop (t, records, credentials, protocol) {
   const dual = records.length === 2
-  const ALPNProtocols = [dual ? 'electerm-remote/3' : 'electerm-remote/2']
+  const ALPNProtocols = [protocol || (dual ? 'electerm-remote/3' : 'electerm-remote/2')]
   const server = createServer({ ...credentials, minVersion: 'TLSv1.3', ALPNProtocols })
   const peers = new Set()
   server.on('connection', peer => peers.add(peer))
@@ -218,7 +220,7 @@ test('viewer sockets use the app login and accept only private IPv4 viewer reque
   const { url, origin, options } = await webApp(t)
   await assert.rejects(once(new WebSocket(url, { origin }), 'open'), /401/)
   await assert.rejects(once(new WebSocket(url, { ...options, origin: 'https://elsewhere.example' }), 'open'), /403/)
-  for (const invalid of [{ action: 'listen' }, { host: '203.0.113.12' }, { host: 'localhost' }, { port: 65536 }, { sdp: 'invalid' }]) {
+  for (const invalid of [{ action: 'listen' }, { server: 'official', room: 'invalid' }, { server: 'invalid/path', room: 'a'.repeat(32) }, { host: '203.0.113.12' }, { host: 'localhost' }, { port: 65536 }, { sdp: 'invalid' }]) {
     const ws = new WebSocket(url, options)
     await once(ws, 'open')
     const reply = once(ws, 'message')
@@ -230,4 +232,70 @@ test('viewer sockets use the app login and accept only private IPv4 viewer reque
   window.isSecureContext = false
   assert.match(remoteViewerError(), /HTTPS/)
   assert.throws(() => remoteViewer('connect', 'tab'), /HTTPS/)
+})
+
+test('Internet viewer joins a local broker, authenticates the desktop and relays WebRTC signaling', { timeout: 15000 }, async t => {
+  await webApp(t)
+  await opaque.ready
+  const server = await desktop(t, [registration(password)], certificate(), 'electerm-remote/internet/1')
+  const room = 'a'.repeat(32)
+  const iceServers = [{ urls: ['stun:example.org:3478'] }]
+  const broker = new WebSocket.Server({ host, port: 0, path: '/v1' })
+  await once(broker, 'listening')
+  t.after(() => {
+    for (const client of broker.clients) client.terminate()
+    broker.close()
+  })
+  broker.on('connection', ws => {
+    ws.once('message', raw => {
+      assert.deepEqual(JSON.parse(raw), { type: 'join', room, notices: true })
+      const socket = connect(server.port, host)
+      ws.on('message', data => {
+        if (Buffer.isBuffer(data)) return socket.write(data)
+        assert.deepEqual(JSON.parse(data), { type: 'active' })
+        ws.send(JSON.stringify({ type: 'started' }))
+      })
+      socket.on('data', chunk => ws.send(chunk))
+      ws.on('close', () => socket.destroy())
+      ws.send(JSON.stringify({ type: 'paired', seconds: 60, iceServers }))
+    })
+  })
+  const events = new EventEmitter()
+  t.after(onRemoteDesktop(({ type, value }) => events.emit(type, value)))
+  const accepting = server.accept()
+  remoteViewer('connect', 'internet', { server: host + ':' + broker.address().port, room, password })
+  const session = await accepting
+  const ready = once(events, 'offerNeeded')
+  session.send(session.response)
+  assert.deepEqual(await ready, [iceServers])
+  remoteViewer('offer', 'internet', offer)
+  assert.equal(await session.read(), offer)
+  const answered = once(events, 'answer')
+  session.send(answer)
+  assert.deepEqual(await answered, [answer])
+  const candidate = { candidate: 'test candidate', sdpMid: '0' }
+  remoteViewer('candidate', 'internet', candidate)
+  assert.deepEqual(await session.read(), candidate)
+  const incoming = once(events, 'candidate')
+  session.send(candidate)
+  assert.deepEqual(await incoming, [candidate])
+  const lease = once(events, 'lease')
+  remoteViewer('active', 'internet')
+  assert.deepEqual(await lease, [60])
+  remoteViewer('stop', 'internet')
+  await session.closed
+})
+
+test('custom broker requires an exact fingerprint for an untrusted certificate', async t => {
+  const server = await desktop(t, [], certificate())
+  const peer = await trust.inspect(host, server.port)
+  assert.equal(peer.authorized, false)
+  assert.equal(trust.isRemoteFingerprint(peer.fingerprint), true)
+  assert.throws(() => trust.verifiedOptions(peer), /Verify/)
+  assert.throws(() => trust.verifiedOptions(peer, 'a'.repeat(42) + 'A'), /fingerprint changed/)
+  const options = trust.verifiedOptions(peer, peer.fingerprint)
+  assert.equal(options.rejectUnauthorized, true)
+  assert.equal(options.checkServerIdentity(host, peer.cert), undefined)
+  assert.equal(trust.parseRemoteServer('127.1:1234'), null)
+  assert.equal(trust.canPinRemoteServer('remote.electerm.org'), false)
 })

@@ -19,12 +19,12 @@ import globalState from './global-state.js'
 import { configure as configureCssBus } from '../widgets/css-bus.js'
 
 export async function createApp () {
-  const loadedCount = applySystemCAsToGlobalAgent()
+  const [loadedCount, config] = await Promise.all([applySystemCAsToGlobalAgent(), getConf()])
   if (loadedCount > 0) {
     log.info(`[TLS] loaded ${loadedCount} system CA certificate(s) into main process`)
   }
 
-  const extensions = (await getConf()).extensions || []
+  const extensions = config.extensions || []
   const loginExtension = getLoginExtension(extensions)
   const auth = createBrowserAuth(process.env, basePath, { loginExtension })
   const settingsLinks = getSettingsLinks(extensions, process.env.ENABLE_AUTH)

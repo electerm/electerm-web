@@ -2,13 +2,17 @@
  * terminal/sftp/serial class
  */
 
+import { StringDecoder } from 'node:string_decoder'
+
 export function commonExtends (Cls) {
   Cls.prototype.customEnv = function (envs) {
     if (!envs) {
       return {}
     }
     return envs.split(' ').reduce((p, k) => {
-      const [key, value] = k.split('=')
+      // only the first = ends the name, the value can contain more
+      const [key, ...rest] = k.split('=')
+      const value = rest.join('=')
       if (key && value) {
         p[key] = value
       }
@@ -44,13 +48,14 @@ export function commonExtends (Cls) {
         if (err) reject(err)
         if (stream) {
           let r = ''
+          // A character can be split between two chunks
+          const decoder = new StringDecoder('utf8')
           stream
             .on('data', function (data) {
-              const d = data.toString()
-              r = r + d
+              r = r + decoder.write(data)
             })
             .on('close', (code, signal) => {
-              resolve(r)
+              resolve(r + decoder.end())
             })
         } else {
           resolve('')
@@ -79,6 +84,8 @@ export function commonExtends (Cls) {
       let stream
       let stdout = ''
       let stderr = ''
+      const stdoutDecoder = new StringDecoder('utf8')
+      const stderrDecoder = new StringDecoder('utf8')
       let exitCode = null
       const clearTimers = () => {
         if (timer) {
@@ -104,6 +111,8 @@ export function commonExtends (Cls) {
         }
         settled = true
         clearTimers()
+        stdout += stdoutDecoder.end()
+        stderr += stderrDecoder.end()
         resolve({ stdout, stderr, exitCode, timedOut })
       }
       const closeChannel = channel => {
@@ -142,11 +151,11 @@ export function commonExtends (Cls) {
         }
         if (timeoutMs > 0 && totalTimeoutMs <= 0) timer = setTimeout(onTimeout, timeoutMs)
         stream.on('data', (data) => {
-          stdout += data.toString()
+          stdout += stdoutDecoder.write(data)
         })
         if (stream.stderr) {
           stream.stderr.on('data', (data) => {
-            stderr += data.toString()
+            stderr += stderrDecoder.write(data)
           })
         }
         stream.on('exit', (code) => {

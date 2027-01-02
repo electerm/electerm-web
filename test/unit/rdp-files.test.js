@@ -25,7 +25,7 @@ test('RDP saves all clipboard chunks through the web file API without overwritin
   t.after(() => fs.rm(dir, { recursive: true, force: true }))
   const bridge = Object.fromEntries(fsFunctions.map(name => [name, fsExport[name]]))
   bridge.encodeUint8Array = data => Buffer.from(data).toString('base64')
-  global.window = { api: {}, fs: bridge }
+  global.window = { api: {}, ironRdp: {}, fs: bridge }
   t.after(() => { delete global.window })
   const { FileTransferManager } = await import('../../src/client/electerm-react/components/rdp/file-transfer.js')
   const manager = new FileTransferManager(() => ({}), assert.fail)

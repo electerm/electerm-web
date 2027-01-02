@@ -1,5 +1,9 @@
 import { connectEndpoint, configuredCredentials } from './connect.js'
 import { endpointFields, buildConnectOptions } from './options.js'
+import { supported } from '../ssh2-supported.js'
+
+// Each SSH endpoint negotiates its own algorithms.
+const hopFields = [...endpointFields, ...Object.keys(supported)]
 
 export function firstHopOptions (options) {
   const result = { ...options }
@@ -7,7 +11,7 @@ export function firstHopOptions (options) {
 
   const [first, ...rest] = options.connectionHoppings
   const destination = {}
-  for (const field of [...endpointFields, 'interactiveValues', 'isMFA']) {
+  for (const field of [...hopFields, 'interactiveValues', 'isMFA']) {
     destination[field] = options[field]
     result[field] = first[field]
   }
@@ -21,7 +25,7 @@ export function firstHopOptions (options) {
 
 async function connectHop (session, upstream, hop, isDestination) {
   const shared = { ...session.initOptions }
-  for (const field of endpointFields) delete shared[field]
+  for (const field of hopFields) delete shared[field]
   const options = buildConnectOptions({ ...shared, ...hop })
   const { host, port = 22 } = options
   return connectEndpoint(session, options, configuredCredentials(options), {

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
-import { VncClipboardSync } from '../../src/client/web-components/vnc-clipboard.js'
+import { VncClipboardSync } from '../../src/client/web-components/vnc-clipboard.ts'
 
 globalThis.window = { api: {}, et: {} }
-await import('../../src/client/web-components/web-pre.js')
+await import('../../src/client/web-components/web-pre.ts')
 after(() => { delete globalThis.window })
 
 test('clipboard failures reject instead of inserting a missing value into a quick command', async t => {

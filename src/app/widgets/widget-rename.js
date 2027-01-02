@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
+import formatTime from '../common/time.js'
 import path from 'path'
 
 const pathSeparatorPattern = /[\\/]/
@@ -106,7 +107,7 @@ function processTemplate (template, filePath, index, startNumber, preserveCase, 
     },
     name: () => preserveCase ? parsedPath.name : parsedPath.name.toLowerCase(),
     ext: () => parsedPath.ext.slice(1),
-    date: () => date.toISOString().split('T')[0],
+    date: () => formatTime(date).split(' ')[0],
     time: () => date.toTimeString().split(' ')[0].replace(/:/g, '-'),
     random: () => Math.random().toString(36).substring(2, 8),
     parent: () => parsedPath.dir.split(path.sep).pop()

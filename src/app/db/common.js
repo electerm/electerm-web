@@ -51,7 +51,8 @@ export function toDoc (row) {
 }
 
 export function toRow (doc) {
-  const _id = doc._id || doc.id || uid()
+  const id = doc._id ?? doc.id
+  const _id = id === 0 ? id : id || uid()
   const copy = { ...doc }
   delete copy._id
   delete copy.id

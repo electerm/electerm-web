@@ -22,7 +22,7 @@ export function rendererAssets (manifest) {
     for (const file of chunk.css || []) styles.add(file)
   }
 
-  visit('src/client/entry-web/basic.js')
-  visit('src/client/entry-web/electerm.jsx')
+  visit('src/client/entry-web/basic.ts')
+  visit('src/client/entry-web/electerm.tsx')
   return { preloadChunks, styles: [...styles] }
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { detectLanguage, defaultLanguage, loadDictionary, loadWebLanguage } from '../../src/client/web-components/detect-language.js'
+import { detectLanguage, defaultLanguage, loadDictionary, loadWebLanguage } from '../../src/client/web-components/detect-language.ts'
 
 const langs = JSON.parse(readFileSync(new URL(import.meta.resolve('@electerm/electerm-locales/locale-index.json')), 'utf8'))
 

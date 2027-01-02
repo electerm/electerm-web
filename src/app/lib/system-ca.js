@@ -2,7 +2,7 @@
  * Load system-trusted CA certificates for the main web app process.
  */
 
-import { execFile, execFileSync } from 'child_process'
+import { execFile } from 'child_process'
 import { promisify } from 'util'
 import tls from 'tls'
 import { existsSync, readdirSync, readFileSync } from 'fs'
@@ -66,13 +66,15 @@ export function buildWinArgs (script = WIN_CA_SCRIPT) {
   ]
 }
 
-function loadMacOS () {
+async function exportCertificates (command, args) {
   try {
-    return execFileSync('security', buildMacArgs(os.homedir()), {
+    const { stdout } = await run(command, args, {
+      windowsHide: true,
       encoding: 'utf8',
       timeout: 10000,
       maxBuffer: MAX_BUFFER
     })
+    return stdout
   } catch {
     return ''
   }
@@ -154,32 +156,20 @@ export async function readWindowsIntermediates () {
   return new Set(stdout.trim().split(/\s+/).filter(Boolean))
 }
 
-function loadWindows () {
-  try {
-    return execFileSync('powershell.exe', buildWinArgs(), {
-      encoding: 'utf8',
-      timeout: 10000,
-      windowsHide: true,
-      maxBuffer: MAX_BUFFER
-    })
-  } catch {
-    return ''
-  }
-}
-
+// Concurrent startup tasks share the same in-flight export.
 export function getSystemCAsPem () {
   if (cachedPem !== null) {
     return cachedPem
   }
   switch (os.platform()) {
     case 'darwin':
-      cachedPem = loadMacOS()
+      cachedPem = exportCertificates('security', buildMacArgs(os.homedir()))
       break
     case 'linux':
       cachedPem = loadLinux()
       break
     case 'win32':
-      cachedPem = loadWindows()
+      cachedPem = exportCertificates('powershell.exe', buildWinArgs())
       break
     default:
       cachedPem = ''
@@ -192,21 +182,21 @@ export function useNativeWindowsCAs () {
   return os.platform() === 'win32' && typeof tls.setDefaultCACertificates === 'function'
 }
 
-export function getSystemCAsList () {
+export async function getSystemCAsList () {
   if (useNativeWindowsCAs()) return tls.getCACertificates('system')
-  const pem = getSystemCAsPem()
+  const pem = await getSystemCAsPem()
   if (!pem) {
     return []
   }
   return pem.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) || []
 }
 
-export function applySystemCAsToGlobalAgent () {
+export async function applySystemCAsToGlobalAgent () {
   if (globalApplied) {
     return 0
   }
-  const certs = getSystemCAsList()
-  if (!certs.length) {
+  const certs = await getSystemCAsList()
+  if (globalApplied || !certs.length) {
     return 0
   }
 
@@ -229,7 +219,7 @@ export function applySystemCAsToGlobalAgent () {
 // An explicit agent CA list replaces Node's defaults. Share the same list with
 // proxy agents and FTPS on runtimes using the PEM fallback.
 export function getAgentCAOptions () {
-  applySystemCAsToGlobalAgent()
+  // createApp awaits certificate loading before accepting connections.
   const { ca } = https.globalAgent.options
   return ca ? { ca } : {}
 }

@@ -3,7 +3,6 @@ import fs from 'fs'
 import path from 'path'
 import defaultIdentities from '../../common/ssh-default-identities.js'
 import log from '../../common/log.js'
-import { bookmarkAlgorithms, canRetryWithAltAlgorithms } from '../ssh2-alg.js'
 import { Client } from '../ssh2.js'
 import proxySock from '../socks.js'
 import { maybeProxyCommand } from '../ssh-proxy-command.js'
@@ -60,7 +59,10 @@ async function connectAttempt (session, options, settings) {
       // forwarded socket still verifies the original host and port.
       skipHostVerification: !!transport?.dispose
     })
-    if (transport?.dispose) session.proxyCommandDispose = transport.dispose
+    if (transport?.dispose) {
+      session.proxyCommandDispose = transport.dispose
+      session.proxyCommandArgs = transport.argv
+    }
     return conn
   } catch (err) {
     conn.end()
@@ -81,20 +83,14 @@ async function connectWithCredentials (session, credentials, endpoint) {
     delete options.password
     delete options.discoverSigningKeys
   }
-  if (!upstream) {
-    if (session.altAlg) options.algorithms = bookmarkAlgorithms(session.initOptions, true)
-    session.connectOptions = options
-  }
+  if (!upstream) session.connectOptions = options
   let askedPassphrase = false
   while (true) {
     try {
       return await connectAttempt(session, options, settings)
     } catch (err) {
       if (session.prompts.aborted || typeof err?.message !== 'string') throw err
-      if (!upstream && !session.altAlg && canRetryWithAltAlgorithms(err, session.initOptions)) {
-        session.altAlg = true
-        options.algorithms = bookmarkAlgorithms(session.initOptions, true)
-      } else if (settings.allowMfaRetry && err.message === '2FA_RETRY') {
+      if (settings.allowMfaRetry && err.message === '2FA_RETRY') {
         settings.allowMfaRetry = false
         delete options.password
       } else if (!options.signingFiles && !askedPassphrase && err.message.includes('passphrase')) {

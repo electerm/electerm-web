@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { EventEmitter } from 'node:events'
+import { EventEmitter, once } from 'node:events'
+import { createServer } from 'node:http'
+import { connect } from 'node:net'
 import { randomInt } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -104,6 +106,32 @@ test('FTP session uses the control peer for listings, uploads and downloads desp
   await session.writeFile('/hello.txt', 'hello')
   assert.deepEqual((await session.list('/')).map(entry => entry.name), ['hello.txt'])
   assert.equal(await session.readFile('/hello.txt'), 'hello')
+
+  // Through a proxy the control peer is the proxy. Both the command and
+  // passive channels must CONNECT to the original bookmark hostname.
+  const proxy = createServer()
+  const requests = []
+  proxy.on('connect', (req, browser) => {
+    const [host, port] = req.url.split(':')
+    assert.equal(host, 'files.example')
+    assert.ok(Number(port) === bookmark.port || (Number(port) >= firstPort && Number(port) <= firstPort + 32))
+    requests.push(Number(port))
+    const upstream = connect(Number(port), '127.0.0.1', () => {
+      browser.write('HTTP/1.1 200 OK\r\n\r\n')
+      browser.pipe(upstream).pipe(browser)
+    })
+    upstream.on('error', () => browser.destroy())
+    browser.on('error', () => upstream.destroy())
+    browser.on('close', () => upstream.destroy())
+  })
+  proxy.listen(0, '127.0.0.1')
+  await once(proxy, 'listening')
+  t.after(() => proxy.close())
+  const proxied = new Ftp({ ...bookmark, host: 'files.example', proxy: 'http://127.0.0.1:' + proxy.address().port })
+  await proxied.writeFile('/proxied.txt', '你好')
+  assert.equal(await proxied.readFile('/proxied.txt'), '你好')
+  assert.ok(requests.includes(bookmark.port))
+  assert.ok(requests.filter(port => port !== bookmark.port).length >= 2)
 })
 
 test('FTP rejects lossy destination names before creating folders or writing data', async t => {

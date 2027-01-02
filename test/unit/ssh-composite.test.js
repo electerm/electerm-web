@@ -7,7 +7,7 @@ import { promisify } from 'node:util'
 import { generateSshKeyPair } from '../../src/app/common/ssh-keygen.js'
 import defaultIdentities from '../../src/app/common/ssh-default-identities.js'
 import ssh2 from '../../src/app/server/ssh2.js'
-import { algAlt } from '../../src/app/server/ssh2-alg.js'
+import { algDefault } from '../../src/app/server/ssh2-alg.js'
 import { supported } from '../../src/app/server/ssh2-supported.js'
 import { certificateIdentities, fingerprint, signerFingerprint } from '../../src/app/server/session-ssh/agent.js'
 import { buildConnectOptions } from '../../src/app/server/session-ssh/options.js'
@@ -46,12 +46,12 @@ for (const [type, certType] of [
     const options = { type, dir, passphrase: 'fixture' }
     const name = 'ssh-' + type
     if (!supported.serverHostKey.includes(name)) {
-      assert.ok(!algAlt().serverHostKey.includes(name))
+      assert.ok(!algDefault().serverHostKey.includes(name))
       await assert.rejects(generateSshKeyPair(options), /Unsupported key type/)
       assert.deepEqual(await readdir(dir), [])
       return
     }
-    assert.ok(algAlt().serverHostKey.includes(name))
+    assert.ok(algDefault().serverHostKey.includes(name))
     const pair = await generateSshKeyPair(options)
     assert.equal(basename(pair.privateKeyPath), 'id_mldsa44_ed25519')
     assert.ok(defaultIdentities.includes(basename(pair.privateKeyPath)))

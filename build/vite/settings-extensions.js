@@ -13,8 +13,8 @@ export default function settingsExtensions () {
       if (id !== tab) return
       const replacements = [
         [
-          "import { auto } from 'manate/react'",
-          "import { auto } from 'manate/react'\nimport SettingsExtensionLinks from '../../../web-components/settings-extension-links.jsx'"
+          "import { auto } from '@electerm/manate/react'",
+          "import { auto } from '@electerm/manate/react'\nimport SettingsExtensionLinks from '../../../web-components/settings-extension-links.tsx'"
         ],
         [
           '        </nav>',
