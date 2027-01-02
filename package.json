@@ -22,7 +22,7 @@
     "test2": "./node_modules/.bin/playwright test test/e2e/01*.js --config test/playwright.conf.js",
     "test3": "node --test test/unit/*.js",
     "test4": "node test/e2e/serial.e2e.js",
-    "lint:ts": "eslint --no-eslintrc --config eslint.client.json \"src/client/**/*.{ts,tsx}\" --ignore-pattern src/client/electerm-react",
+    "lint:ts": "eslint --no-eslintrc --config eslint.client.json \"src/{client,mobile/overrides/client}/**/*.{ts,tsx}\" --ignore-pattern src/client/electerm-react",
     "typecheck": "tsc -p tsconfig.client.json"
   },
   "license": "MIT",

@@ -1,12 +1,4 @@
-.vnc-session-mount
-  // noVNC measures and fits its own canvas in browser pixels. Keep its
-  // pointer input and native 1:1 mode in the same coordinate space.
-  zoom var(--web-surface-zoom, 1)
-
-// The tab bar leaves horizontal gestures and Shift+wheel to the browser.
-// Hide the scrollbar in Firefox without disabling native scrolling.
-.tabs-inner
-  scrollbar-width none
+@import './web-surfaces.styl'
 
 // The logout icon is fixed to the bottom-left corner (43px wide), and the
 // footer's show-sidebar control — which only renders when the left icon bar

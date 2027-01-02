@@ -52,7 +52,7 @@ declare module '*/electerm-react/common/resolve.js' {
 }
 
 declare module '*/electerm-react/components/common/message.jsx' {
-  const message: { error(text: string): void }
+  const message: { error(text: string): void, success(text: string): void }
   export default message
 }
 

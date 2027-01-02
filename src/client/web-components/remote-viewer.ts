@@ -1,3 +1,10 @@
+import { prepareLogin } from './remote-login.ts'
+
+export interface ViewerLogin {
+  credentials: { password: string } | { requests: string[] }
+  finish?(response: unknown): { finishLoginRequest: string, sessionKey: string, temporary: boolean }
+}
+
 // The shared viewer owns the RTCPeerConnection. This bridge implements only
 // its outgoing signaling calls, with one browser socket per peer.
 interface Viewer {
@@ -55,12 +62,13 @@ export function remoteViewer (action: string, id: string, data?: unknown) {
 
   if (!data || typeof data !== 'object' || !('password' in data)) throw new Error('Invalid viewer request.')
   const { password } = data
+  if (!password || typeof password !== 'string' || password.length > 256) throw new Error('Enter a remote password.')
   let request
   if ('room' in data && 'server' in data) {
     const remoteFingerprint = 'remoteFingerprint' in data ? data.remoteFingerprint : undefined
-    request = { action, server: data.server, room: data.room, password, remoteFingerprint }
+    request = { action, server: data.server, room: data.room, remoteFingerprint }
   } else if ('host' in data && 'port' in data && 'sdp' in data) {
-    request = { action, host: data.host, port: data.port, sdp: data.sdp, password }
+    request = { action, host: data.host, port: data.port, sdp: data.sdp }
   } else {
     throw new Error('Invalid viewer request.')
   }
@@ -84,15 +92,31 @@ export function remoteViewer (action: string, id: string, data?: unknown) {
     if (reason) notify('closed', reason)
   }
 
-  ws.onopen = () => {
+  let finishLogin: ViewerLogin['finish']
+  ws.onopen = async () => {
     ws.onopen = null
-    // Keep passwords and SDP out of URLs, logs and other tabs.
-    ws.send(JSON.stringify(request))
+    try {
+      const login = await prepareLogin(password)
+      if (viewers.get(id) !== viewer) return
+      finishLogin = login.finish
+      ws.send(JSON.stringify({ ...request, ...login.credentials }))
+    } catch {
+      stop({ messageKey: 'remoteAuthenticationFailed' })
+    }
   }
   ws.onclose = ws.onerror = () => stop({ messageKey: 'connectionEnded' })
   ws.onmessage = event => {
     let message
     try { message = JSON.parse(event.data) } catch {}
+    if (message?.type === 'challenge' && finishLogin) {
+      const finish = finishLogin
+      finishLogin = undefined
+      try {
+        return ws.send(JSON.stringify({ action: 'finish', ...finish(message.value) }))
+      } catch {
+        return stop({ messageKey: 'remoteAuthenticationFailed' })
+      }
+    }
     if (message?.type === 'answer' && typeof message.value === 'string') {
       clearTimeout(timer)
       viewer.nextActivity = 0

@@ -4,8 +4,8 @@ import { cwd, version } from './common.js'
 import { resolve } from 'path'
 import def from './def.js'
 import settingsExtensions from './settings-extensions.js'
-import remoteViewer from './remote-viewer.js'
-import webViewport from './web-viewport.js'
+import remoteViewer from '../../src/build/remote-viewer.js'
+import webViewport from '../../src/build/web-viewport.js'
 
 function buildInput () {
   return {

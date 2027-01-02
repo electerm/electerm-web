@@ -1,11 +1,10 @@
 import { resolve } from 'node:path'
 import { normalizePath } from 'vite'
-import { cwd } from './common.js'
 
 // Enable only the viewer in the npm renderer. The host sidebar, settings,
 // screen capture and desktop menu remain behind their normal web guards.
-export default function remoteViewer () {
-  const components = normalizePath(resolve(cwd, 'src/client/electerm-react/components')) + '/'
+export default function remoteViewer (clientDir = resolve('src/client/electerm-react')) {
+  const components = normalizePath(resolve(clientDir, 'components')) + '/'
   const changes = new Map([
     ['bookmark-form/config/electerm-remote.js', ['desktopOnly: true', 'desktopOnly: false']],
     // An external invitation is invisible to the synchronous in-app cache.

@@ -198,6 +198,14 @@ npm run lint
 npm run fix
 ```
 
+### Shared mobile client
+
+The iOS, Android and HarmonyOS installers download `src/` from the main
+branch, apply `src/mobile/overrides/` and then apply each app's own
+replacements. Vite plugins in `src/build/` adapt the pinned renderer at
+build time. Run `npm run typecheck` in each mobile repository to check
+the combined TypeScript client.
+
 ## Build && run in production
 
 ```sh

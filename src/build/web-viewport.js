@@ -1,6 +1,5 @@
 import { resolve } from 'node:path'
 import { normalizePath } from 'vite'
-import { cwd } from './common.js'
 
 function layoutRect (element) {
   return [`${element}.getBoundingClientRect()`, `window.api.layoutRect(${element})`]
@@ -20,8 +19,8 @@ function layoutPixels (value) {
 // Browser CSS zoom changes layout pixels, but viewport media queries and
 // client coordinates stay in browser pixels. Adapt only the renderer code
 // crossing that boundary. Keep percentage drags relative to the original rect.
-export default function webViewport () {
-  const client = normalizePath(resolve(cwd, 'src/client/electerm-react')) + '/'
+export default function webViewport (clientDir = resolve('src/client/electerm-react')) {
+  const client = normalizePath(clientDir) + '/'
   const changes = new Map([
     ['components/setting-panel/setting-wrap.styl', [
       ['@media (max-width: 800px)', ':where(.web-narrow-settings)']
@@ -70,7 +69,7 @@ export default function webViewport () {
     resolveId (source, importer) {
       // Both live terminals and paused views use the renderer's lazy loader.
       if (source === '@xterm/xterm' && importer?.endsWith('/terminal/xterm-loader.js')) {
-        return resolve(cwd, 'src/client/web-components/web-xterm.ts')
+        return resolve('src/client/web-components/web-xterm.ts')
       }
     },
     transform (code, id) {
