@@ -1,6 +1,5 @@
 import fs from 'fs'
-import os from 'os'
-import path from 'path'
+import { agentSocket, expandKeyPath } from '../../common/ssh-paths.js'
 import ssh2 from '../ssh2.js'
 import pick from 'lodash/pick.js'
 import log from '../../common/log.js'
@@ -21,9 +20,7 @@ export function isIdentityPublicKey (name) {
   return name.endsWith('.pub') && !name.endsWith('-cert.pub')
 }
 
-export function expandKeyPath (file) {
-  return /^~(?:$|[/\\])/.test(file) ? path.resolve(os.homedir(), file.slice(2)) : file
-}
+export { expandKeyPath }
 
 export function resolveKeyFile (options, key) {
   const rawPath = options[key + 'Path']
@@ -58,14 +55,6 @@ export function readIdentityPublicKey (file, passphrase) {
   } catch (err) {
     if (err.code !== 'ENOENT') throw err
   }
-}
-
-function agentSocket (setting) {
-  if (!setting || setting === 'SSH_AUTH_SOCK') return process.env.SSH_AUTH_SOCK
-  if (setting === 'none') return undefined
-  const variable = /^\$(?:\{(\w+)\}|(\w+))$/.exec(setting)
-  if (variable) return process.env[variable[1] || variable[2]]
-  return expandKeyPath(setting)
 }
 
 // A standalone path supplements an explicit IdentityFile list. When it

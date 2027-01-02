@@ -2,6 +2,7 @@
  * user-controll.json controll
  */
 
+import { migrateUserConfig } from './init.js'
 import { dbAction } from './db.js'
 import { userConfigId } from '../common/constants.js'
 import log from '../common/log.js'
@@ -21,6 +22,7 @@ async function persistUserConfig (userConfig) {
   }
   const stored = await dbAction('data', 'findOne', q)
   const config = { ...stored, ...userConfig, ...q }
+  migrateUserConfig(config)
   delete config.host
   delete config.terminalTypes
   delete config.tokenElecterm

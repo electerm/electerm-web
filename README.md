@@ -64,7 +64,7 @@ electerm is an open-source terminal that supports SSH, SFTP, Telnet, serial conn
 ## Features
 
 - Works as a terminal/file manager, ssh/sftp/ftp/telnet/serialport/RDP/VNC/Spice client
-- [Electerm Remote viewer](#electerm-remote-viewer) for connecting to an Electerm desktop on your LAN
+- [Electerm Remote viewer](#electerm-remote-viewer) for connecting to an Electerm desktop over a LAN or the Internet
 - 🇺🇸 🇨🇳 🇧🇷 🇷🇺 🇪🇸 🇫🇷 🇹🇷 🇭🇰 🇯🇵 🇸🇦 🇩🇪 🇰🇷 🇮🇩 🇵🇱 🇭🇺 🇺🇦 🇸🇪 Multi-language support([electerm-locales](https://github.com/electerm/electerm-locales), contributions/fixes welcome)
 - Double click to directly edit (small) remote files.
 - All kind of auth methods: publicKey, password, ssh agent, certificates, otp, netbird etc.
@@ -188,6 +188,9 @@ npm run dev
 
 #then visit http://127.0.0.1:5580 with browser
 
+# type-check the web client
+npm run typecheck
+
 # code format check
 npm run lint
 
@@ -233,9 +236,12 @@ Leave `ENABLE_AUTH` unset or empty for open access. Anyone who can reach the app
 
 ### Electerm Remote viewer
 
-Start sharing in the Electerm desktop app. Open Electerm Web over HTTPS or on localhost in a WebRTC-capable browser. Select an **Electerm Remote** bookmark, or paste a link such as `electerm-remote://192.168.1.10:7443` into Quick Connect. Enter the desktop's temporary or static password when prompted. Closing the tab disconnects the viewer. Hosting is available in the desktop app only.
+Start sharing in the Electerm desktop app. Open Electerm Web over HTTPS or on localhost in a WebRTC-capable browser. Select an **Electerm Remote** bookmark or paste the desktop invitation into Quick Connect. Enter the desktop's temporary or static password when prompted. Close the tab to disconnect. Only the desktop app can host a session.
 
-Use a trusted web server. It receives the remote password over the app's WebSocket and authenticates to the desktop using OPAQUE over TLS. The server must reach the desktop's private IPv4 address on the signaling port (default TCP 7443). Loopback addresses refer to the web server. The browser also needs direct WebRTC connectivity to the desktop for video and input. A reverse proxy for the web app alone cannot relay that traffic.
+Use a trusted web server. It receives the remote password over the app's WebSocket and authenticates to the desktop using OPAQUE over TLS.
+
+- **LAN** links such as `electerm-remote://192.168.1.10:7443` require the web server to reach the desktop's private IPv4 address and signaling port (default TCP 7443). Loopback addresses refer to the web server. The browser needs a direct WebRTC connection to the desktop.
+- **Internet** invitations use the official or a self-hosted signaling server. WebRTC may use a TURN relay if the server provides one. If prompted to trust a self-hosted server, verify its fingerprint with the operator first. You can remove a saved fingerprint in the common settings. Saved fingerprints apply to the web server's database.
 
 ### Login extensions
 

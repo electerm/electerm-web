@@ -160,13 +160,14 @@ describe('the injected script', () => {
 })
 
 describe('the two copies of the module', () => {
-  test('differ only in module syntax', () => {
-    const normalize = src => src.replace(/^module\.exports = \{/m, 'export {')
-    assert.strictEqual(
-      normalize(read('src/app/common/powershell-integration.js')),
-      read('src/client/electerm-react/common/powershell-integration.js'),
-      'the app and electerm-react copies of powershell-integration.js have drifted'
-    )
+  test('the compiled renderer and server expose the same PowerShell helpers', async () => {
+    const client = await loadClient()
+    assert.deepEqual(Object.keys(client).sort(), Object.keys(shared).sort())
+    for (const args of [[], ['-NoProfile'], ['-Command', 'echo ok'], ['-File', 'start.ps1'], ['-NonInteractive']]) {
+      for (const shell of ['cmd', 'pwsh', 'powershell.exe']) {
+        assert.deepEqual(client.getPowerShellSpawnArgs(shell, args), shared.getPowerShellSpawnArgs(shell, args))
+      }
+    }
   })
 
   test('the renderer sees the same answers as the server', async () => {

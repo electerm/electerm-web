@@ -1,6 +1,7 @@
 /**
  * terminal/sftp/serial class
  */
+import { sftpFileRoute } from './file-route.js'
 import { randomUUID } from 'node:crypto'
 import { promisify } from 'node:util'
 import generate from '../common/uid.js'
@@ -63,7 +64,7 @@ class SftpBase extends TerminalBase {
     if (!returnAccount) return result
     // Replacing a partial listing briefly needs two open directories.
     const listPage = !this.isSshFsFallback && Number(this.sftp.maxOpenHandles) !== 1
-    return { username: this.client.config.username, listPage, discardDirectory: listPage }
+    return { username: this.client.config.username, fileRoute: this.fileRoute, listPage, discardDirectory: listPage }
   }
 
   applySshFsOverride = (sshFs) => {
@@ -73,7 +74,7 @@ class SftpBase extends TerminalBase {
     const proto = Object.getPrototypeOf(sshFs)
     const keys = Object.getOwnPropertyNames(proto)
     for (const method of keys) {
-      if (method === 'constructor') {
+      if (method === 'constructor' || method === 'touch') {
         continue
       }
       if (typeof sshFs[method] === 'function') {
@@ -130,6 +131,8 @@ class SftpBase extends TerminalBase {
     }
     if (sftp) this.sftp = sftp
     else this.initSshFsFallback(conn)
+    const encode = sftp ? conn.config?.encode : initOptions.encode
+    this.fileRoute = sftpFileRoute(terminalInst.sshRoute, encode, !sftp)
     globalState.setSession(this.pid, this)
     return 'ok'
   }
@@ -297,23 +300,19 @@ class SftpBase extends TerminalBase {
   //   })
   // }
 
-  /**
-   * rmdir
-   *
-   * @param {String} remotePath
-   * https://github.com/mscdex/ssh2/blob/master/SFTP.md
-   * only support rm -rf
-   * @return {Promise}
-   */
-  rmdir (remotePath) {
-    return this.rmrf(remotePath)
-      .then(r => {
-        return r
-      })
-      .catch(err => {
-        console.error('rm -rf dir error', err)
-        return this.removeDirectoryRecursively(remotePath)
-      })
+  async rmdir (remotePath) {
+    // A trailing slash makes LSTAT resolve a final link as a directory.
+    // Keep intermediate components intact, including links followed by "..".
+    const target = remotePath.replace(/\/+$/, '')
+    if (!target || /^\/?[a-z]:$/i.test(target) || /(?:^|\/)\.{1,2}$/.test(target)) {
+      throw new Error(`Invalid directory path: ${remotePath}`)
+    }
+    try {
+      return await this.rmrf(target)
+    } catch (err) {
+      console.error('rm -rf dir error', err)
+      return this.removeDirectoryRecursively(target)
+    }
   }
 
   rmrf (remotePath) {
@@ -333,13 +332,28 @@ class SftpBase extends TerminalBase {
     // })
   }
 
-  async removeDirectoryRecursively (remotePath) {
+  async removeDirectoryRecursively (remotePath, entry) {
+    // A READDIR longname can be just a filename starting with "d".
+    // Require explicit type bits before listing the requested directory.
+    let type = entry?.mode & modeDirectoryMask
+    if (!type) type = (await this.lstat(remotePath)).mode & modeDirectoryMask
+    if (!type && !entry) {
+      // Some servers supply the type only in the parent listing. Retain
+      // the separator so a Windows drive root stays "C:/".
+      const start = remotePath.lastIndexOf('/') + 1
+      const parent = remotePath.slice(0, start) || '.'
+      const name = remotePath.slice(start)
+      const source = (await this.list(parent)).find(item => item.name === name)
+      type = source?.mode & modeDirectoryMask
+    }
+    if (type === modeSymbolicValue) return this.rm(remotePath)
+    if (type !== modeDirectoryValue) throw new Error(`Cannot confirm directory: ${remotePath}`)
     const contents = await this.list(remotePath)
     for (const item of contents) {
       const itemPath = `${remotePath}/${item.name}`
       if (item.type === 'd') {
         // Recursively delete subdirectories
-        await this.removeDirectoryRecursively(itemPath)
+        await this.removeDirectoryRecursively(itemPath, item)
       } else {
         // Delete files
         await this.rm(itemPath)
@@ -350,31 +364,33 @@ class SftpBase extends TerminalBase {
   }
 
   /**
-   * touch a file
+   * create an empty file, fails when the name is already taken
    *
    * @param {String} remotePath
    * https://github.com/mscdex/ssh2/blob/master/SFTP.md
    * @return {Promise}
    */
-  touch (remotePath) {
-    // if (this.enableSsh) {
-    //   return new Promise((resolve, reject) => {
-    //     const { client } = this
-    //     const cmd = `touch "${remotePath}"`
-    //     client.exec(cmd, this.getExecOpts(), err => {
-    //       if (err) reject(err)
-    //       else resolve(1)
-    //     })
-    //   })
-    // }
-    return this.touchFile(remotePath)
+  async touch (remotePath) {
+    if (!this.isSshFsFallback) return this.touchFile(remotePath)
+    // Plain touch updates existing files. Check links too, and use sh's
+    // noclobber option to protect a file created after the check.
+    const script = 'if [ -e "$1" ] || [ -L "$1" ]; then echo exists; else : > "$1" && echo created; fi'
+    const result = await this.sftp.runCmd(`sh -C -c '${script}' sh ${this.escapePosixPath(remotePath)}`)
+    if (result.trim() === 'exists') throw new Error(`File already exists: ${remotePath}`)
+    if (result.trim() !== 'created') throw new Error(`Could not create file: ${remotePath}`)
+    return true
   }
 
   openFile = (remotePath) => {
     return new Promise((resolve, reject) => {
-      this.sftp.open(remotePath, 'w', (err, fd) => {
+      this.sftp.open(remotePath, 'wx', (err, fd) => {
         if (err) {
-          return reject(err)
+          // SFTP v3 has no status for a taken name, OpenSSH sends FAILURE (4).
+          if (err.code !== 4 && err.code !== 11) return reject(err)
+          return this.lstat(remotePath).then(
+            () => reject(new Error(`File already exists: ${remotePath}`)),
+            () => reject(err)
+          )
         }
         resolve(fd)
       })

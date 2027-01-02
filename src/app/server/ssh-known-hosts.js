@@ -22,9 +22,12 @@ function getKnownHostsPath () {
 function getKnownHostCandidates (host, port) {
   const normalizedHost = normalizeHost(host)
   const normalizedPort = Number(port) || 22
-  const candidates = new Set([normalizedHost])
-  candidates.add(`[${normalizedHost}]:${normalizedPort}`)
-  return [...candidates].filter(Boolean)
+  const candidates = [`[${normalizedHost}]:${normalizedPort}`]
+  // An entry without a port is the server on port 22
+  if (normalizedPort === 22) {
+    candidates.unshift(normalizedHost)
+  }
+  return candidates.filter(Boolean)
 }
 
 function escapeRegExp (value) {
@@ -75,7 +78,10 @@ function matchesHostToken (token, candidates) {
 }
 
 function matchesKnownHostField (hostField, host, port) {
-  const candidates = getKnownHostCandidates(host, port)
+  return matchesHostCandidates(hostField, getKnownHostCandidates(host, port))
+}
+
+function matchesHostCandidates (hostField, candidates) {
   const tokens = hostField.split(',').map(token => token.trim()).filter(Boolean)
   let matched = false
   for (const token of tokens) {
@@ -156,30 +162,29 @@ async function checkKnownHosts (options) {
   } = options
   const knownHosts = await readKnownHostsFile(knownHostsPath)
   const meta = getHostKeyMeta(hostKey)
-  const lines = knownHosts.split(/\r?\n/)
-  const matchingEntries = []
-  for (const line of lines) {
-    const entry = parseKnownHostsLine(line)
-    if (!entry) {
-      continue
-    }
-    if (!matchesKnownHostField(entry.hosts, host, port)) {
-      continue
-    }
-    matchingEntries.push(entry)
+  const allEntries = knownHosts.split(/\r?\n/).map(parseKnownHostsLine).filter(Boolean)
+  const candidates = getKnownHostCandidates(host, port)
+  const matchingEntries = allEntries.filter(entry => matchesHostCandidates(entry.hosts, candidates))
+  const isSameType = entry => entry.marker !== '@cert-authority' &&
+    entry.keyType === meta.keyType
+  const isSameKey = entry => entry.keyData === meta.keyData
+  const isRevoked = entry => entry.marker === '@revoked'
+  // Include the requested port so a negated pattern can veto the fallback.
+  const fallbackCandidates = [...candidates, ...getKnownHostCandidates(host, 22)]
+  const matchesFallback = entry => isSameType(entry) && isSameKey(entry) &&
+    matchesHostCandidates(entry.hosts, fallbackCandidates)
+
+  // Revocation takes precedence over trust, regardless of line order.
+  if (matchingEntries.some(entry => isRevoked(entry) && isSameType(entry) && isSameKey(entry)) ||
+      allEntries.some(entry => isRevoked(entry) && matchesFallback(entry))) {
+    return { status: 'revoked', meta, knownHostsPath }
   }
-  const sameTypeEntries = matchingEntries
-    .filter(entry => entry.marker !== '@cert-authority')
-    .filter(entry => entry.keyType === meta.keyType)
-  const exactMatch = sameTypeEntries.find(entry => entry.keyData === meta.keyData)
+  // Only rely on port 22 if this port has no entry of the same type.
+  const sameTypeEntries = matchingEntries.filter(isSameType)
+  const exactMatch = sameTypeEntries.length
+    ? sameTypeEntries.some(isSameKey)
+    : allEntries.some(matchesFallback)
   if (exactMatch) {
-    if (exactMatch.marker === '@revoked') {
-      return {
-        status: 'revoked',
-        meta,
-        knownHostsPath
-      }
-    }
     return {
       status: 'match',
       meta,
@@ -243,7 +248,7 @@ async function removeKnownHost (options) {
     if (!entry) {
       return true
     }
-    if (entry.marker === '@cert-authority') {
+    if (entry.marker === '@cert-authority' || entry.marker === '@revoked') {
       return true
     }
     if (!matchesKnownHostField(entry.hosts, host, port)) {

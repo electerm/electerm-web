@@ -10,7 +10,7 @@
 
 这是Electerm应用的Web版本，可以在浏览器中运行，几乎拥有与桌面版本相同的功能。
 
-Powered by [manate](https://github.com/tylerlong/manate)
+Powered by [@electerm/manate](https://www.npmjs.com/package/@electerm/manate)
 
 [![GitHub version](https://img.shields.io/github/release/electerm/electerm/all.svg)](https://github.com/electerm/electerm/releases)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/electerm/electerm-dev/blob/master/LICENSE)
@@ -66,7 +66,7 @@ electerm 是一款开源终端，支持 SSH、SFTP、Telnet、串口、RDP、VNC
 ## 功能
 
 - 可作为终端/文件管理器，以及 ssh/sftp/ftp/telnet/serialport/RDP/VNC/Spice 客户端
-- 通过 [Electerm Remote 查看器](#electerm-remote-查看器)连接局域网中的 Electerm 桌面端
+- 使用 [Electerm Remote 查看器](#electerm-remote-查看器)通过局域网或互联网连接 Electerm 桌面端
 - 🇺🇸 🇨🇳 🇧🇷 🇷🇺 🇪🇸 🇫🇷 🇹🇷 🇭🇰 🇯🇵 🇸🇦 🇩🇪 🇰🇷 🇮🇩 🇵🇱 🇭🇺 🇺🇦 🇸🇪 支持多语言（[electerm-locales](https://github.com/electerm/electerm-locales)，欢迎贡献/修复）
 - 双击即可直接编辑（小）远程文件
 - 全类型认证方式: publicKey, password, ssh agent, 证书, otp, netbird 等
@@ -189,6 +189,9 @@ npm run dev
 
 # 然后访问 http://127.0.0.1:5580 在浏览器中查看
 
+# 检查 Web 客户端的 TypeScript 类型
+npm run typecheck
+
 # 代码格式检查
 npm run lint
 
@@ -230,9 +233,12 @@ DISABLE_LOCAL_TERMINAL=1
 
 ### Electerm Remote 查看器
 
-在 Electerm 桌面端启动共享，用支持 WebRTC 的浏览器通过 HTTPS 或 localhost 打开 Electerm Web。选择 **Electerm Remote** 书签，或在快速连接中粘贴 `electerm-remote://192.168.1.10:7443` 这样的链接。按提示输入桌面端的临时密码或固定密码。关闭标签页即可断开连接。只有桌面端可以发起桌面共享。
+在 Electerm 桌面端启动共享，用支持 WebRTC 的浏览器通过 HTTPS 或 localhost 打开 Electerm Web。选择 **Electerm Remote** 书签，或在快速连接中粘贴桌面端的邀请链接。按提示输入桌面端的临时密码或固定密码。关闭标签页即可断开连接。只有桌面端可以发起桌面共享。
 
-请使用可信的 Web 服务器。服务器通过应用的 WebSocket 接收远程密码，再通过 TLS 和 OPAQUE 向桌面端验证身份。服务器需要能访问桌面端的局域网 IPv4 地址和信令端口（默认 TCP 7443）。回环地址指向 Web 服务器本机。浏览器还需要通过 WebRTC 直连桌面端来传输画面和输入事件，仅配置 Web 应用的反向代理无法转发这些流量。
+请使用可信的 Web 服务器。服务器通过应用的 WebSocket 接收远程密码，再通过 TLS 和 OPAQUE 向桌面端验证身份。
+
+- **局域网**链接（例如 `electerm-remote://192.168.1.10:7443`）要求 Web 服务器能访问桌面端的局域网 IPv4 地址和信令端口（默认 TCP 7443）。回环地址指向 Web 服务器本机。浏览器还需要通过 WebRTC 直连桌面端。
+- **互联网**邀请使用官方或自建信令服务器。如果服务器提供 TURN 中继，WebRTC 可通过中继连接。若提示信任自建服务器，请先与管理员核对指纹。已确认的指纹保存在 Web 服务器的数据库中，可在通用设置中移除。
 
 ### 登录扩展
 

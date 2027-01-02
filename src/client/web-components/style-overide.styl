@@ -1,3 +1,8 @@
+.vnc-session-mount
+  // noVNC measures and fits its own canvas in browser pixels. Keep its
+  // pointer input and native 1:1 mode in the same coordinate space.
+  zoom var(--web-surface-zoom, 1)
+
 // The tab bar leaves horizontal gestures and Shift+wheel to the browser.
 // Hide the scrollbar in Firefox without disabling native scrolling.
 .tabs-inner

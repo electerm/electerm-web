@@ -63,6 +63,7 @@ const base = {
   // same as src/app/lib/view.js: the browser reads a downloaded bookmark icon
   // over http instead of inlining the file
   iconServePath: bp('/api/icon/'),
+  extIconPath: bp('/icons/'),
   iconDir: getIconDir(),
   sessionLogPath: logDir,
   authEnabled: !!process.env.ENABLE_AUTH
@@ -164,8 +165,8 @@ async function createServer () {
   // express router (express.Router()), you should use router.use
   app.use(vite.middlewares)
   app.get(['/', '/index.html'], handleIndex)
-  app.get('/js/electerm.js', (req, res) => res.redirect(bp('/src/client/entry-web/electerm.jsx')))
-  app.get('/js/worker.js', (req, res) => res.redirect(bp('/src/client/entry-web/worker.js')))
+  app.get('/js/electerm.js', (req, res) => res.redirect(bp('/src/client/entry-web/electerm.tsx')))
+  app.get('/js/worker.js', (req, res) => res.redirect(bp('/src/client/entry-web/worker.ts')))
   app.use(
     '/api/download',
     proxy(tar, {

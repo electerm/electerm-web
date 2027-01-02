@@ -176,6 +176,7 @@ test('parallel recursive deletions share the handle left by a paged directory', 
     await session.acceptDirectory(first.cursor)
     const removed = []
     let busy = false
+    sftp.lstat = (path, cb) => cb(null, { mode: 0o040755 })
     // The paged directory and recursive listing occupy both slots.
     sftp.opendir = (path, cb) => cb(Object.assign(new Error('Too many open handles'), { code: 4 }))
     sftp.readdir = (path, cb) => {

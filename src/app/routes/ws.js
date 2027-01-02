@@ -150,14 +150,6 @@ export function wsRoutes (app, auth) {
         return
       }
 
-      // Check for xmodem protocol before sending to client
-      const xmodemConsumed = xmodemManager.handleData(transferId, combinedData, term, ws)
-      if (xmodemConsumed) {
-        sendTimeout = null
-        return
-      }
-
-      // Not zmodem, trzsz, or xmodem data, send to WebSocket
       ws.send(combinedData)
       sendTimeout = null
     }
@@ -188,17 +180,7 @@ export function wsRoutes (app, auth) {
         return
       }
 
-      // Check if xmodem session is active and handle data.
-      // For serial terminals (term.port exists) a raw port listener (registered below)
-      // bypasses rxLineEnding transformation and feeds raw bytes to xmodem.
-      if (xmodemManager.isActive(transferId)) {
-        if (!term.port) {
-          // Non-serial fallback (should not normally happen)
-          term.writeLog(data)
-          xmodemManager.handleData(transferId, data, term, ws)
-        }
-        return
-      }
+      if (!term.port && xmodemManager.handleData(transferId, data, onTermData)) return
 
       // Detect XMODEM auto-trigger markers from serial device
       if (term.port) {
@@ -225,10 +207,6 @@ export function wsRoutes (app, auth) {
         }
         const trzszConsumed = trzszManager.handleData(transferId, chunk, term, ws)
         if (trzszConsumed) {
-          return
-        }
-        const xmodemConsumed = xmodemManager.handleData(transferId, chunk, term, ws)
-        if (xmodemConsumed) {
           return
         }
         ws.send(chunk)
@@ -271,7 +249,11 @@ export function wsRoutes (app, auth) {
         sendTimeout = setTimeout(flushBufferedData, flushIntervalMs - elapsed)
       }
     }
-    term.on('data', onTermData)
+    // Offer raw bytes before line-ending and view conversion. A prompt
+    // sharing the final packet returns through the same display path.
+    term.on('data', onTermData, (rawData, display) => {
+      if (!xmodemManager.handleData(transferId, rawData, display)) display(rawData)
+    })
 
     // Serial UI output (hex view lines, a view redraw, the byte cursor) is
     // the received bytes drawn another way, not new output: it goes out in
@@ -293,16 +275,6 @@ export function wsRoutes (app, auth) {
     }
     term._wsUiHandler = onUiData
 
-    // For serial terminals, register a raw data listener directly on the port to
-    // feed binary XMODEM data to xmodemManager without rxLineEnding transformation.
-    const onPortData = function (rawData) {
-      if (xmodemManager.isActive(transferId)) {
-        term.writeLog(rawData)
-        xmodemManager.handleData(transferId, rawData, term, ws)
-      }
-    }
-    term.port?.on('data', onPortData)
-
     let onCloseCalled = false
     // How the pty / ssh channel ended. `null` until the backend reports it, and
     // it stays null when the connection dies without an exit status, which is
@@ -317,14 +289,14 @@ export function wsRoutes (app, auth) {
       } catch (_) {}
     }
 
-    const onClose = () => {
+    const onClose = (reason) => {
       // SSH stdout and stderr close separately. Let the other stream finish
       // delivering queued bytes unless the browser has already disconnected.
       if (term.sharedTransport && ws.readyState === 1 &&
           term.outputStreams.some(stream => stream?.readableLength && !stream.destroyed)) return
-      closeSocket(true)
+      closeSocket(true, reason)
     }
-    function closeSocket (endSession) {
+    function closeSocket (endSession, reason) {
       if (onCloseCalled) return
       onCloseCalled = true
       cwdWatcher?.close()
@@ -336,7 +308,6 @@ export function wsRoutes (app, auth) {
       term.off('exit', onTermExit)
       term.off('data', onTermData)
       term.off(term.isLocal ? 'exit' : 'close', onClose)
-      term.port?.removeListener('data', onPortData)
       delete term._wsUiHandler
       delete term._detachTerminalSocket
       dataBuffer.length = 0
@@ -345,7 +316,7 @@ export function wsRoutes (app, auth) {
       // Clean up trzsz session
       trzszManager.destroySession(transferId)
       // Clean up xmodem session
-      xmodemManager.destroySession(transferId)
+      xmodemManager.destroySession(transferId, reason instanceof Error ? reason : undefined)
       if (endSession) {
         // Transfer teardown can send control frames. Send the exit status last.
         if (ws.readyState === 1) {

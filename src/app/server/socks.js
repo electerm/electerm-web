@@ -1,9 +1,13 @@
 /**
  * socks proxy wrapper
  */
+
 import { SocksClient } from 'socks'
-import { request } from 'http'
+import http from 'http'
+import https from 'https'
 import { isIP } from 'net'
+import { unescape } from 'querystring'
+import { getAgentCAOptions } from '../lib/system-ca.js'
 import formatHostPort from '../common/format-host-port.js'
 
 /**
@@ -32,7 +36,6 @@ function parseUrl (str) {
   try {
     return new URL(str)
   } catch (e) {
-    console.log(`parse url error: ${e.message}, url: ${str}`)
   }
 }
 
@@ -45,50 +48,67 @@ export default (initOptions) => {
   } = initOptions
   const proxyURL = parseUrl(proxy)
   if (!proxyURL) {
-    throw new Error('proxy format not right:', proxy)
+    throw new Error('Invalid proxy URL')
   }
   // use http proxy
   const {
     protocol,
-    hostname,
-    username,
-    password
+    hostname
   } = proxyURL
+  // URL percent-encodes special characters in the credentials, even when they
+  // were typed as is, and the proxy expects the plain text
+  const username = unescape(proxyURL.username)
+  const password = unescape(proxyURL.password)
   const proxyPort = Number(proxyURL.port)
-  const proxyHost = proxyURL.host
   if (protocol === 'http:' || protocol === 'https:') {
+    const secure = protocol === 'https:'
+    const transport = secure ? https : http
+    const proxyHost = plainHostname(hostname)
+    const destination = formatHostPort(host, port)
     return new Promise((resolve, reject) => {
       const opts = {
         agent: false,
         protocol,
-        // same bracket problem as the socks branch below: http.request
-        // connects to hostname, so '[::1]' goes to dns.lookup and fails.
-        // `host` stays as proxyURL.host, where the brackets belong, since it
-        // is what ends up in the Host header
-        hostname: plainHostname(hostname),
-        port: proxyPort,
-        host: proxyHost,
-        path: formatHostPort(host, port),
+        hostname: proxyHost,
+        port: proxyPort || (secure ? 443 : 80),
+        path: destination,
         method: 'CONNECT',
-        timeout: readyTimeout,
-        headers: {}
+        headers: { Host: destination }
+      }
+      if (secure) {
+        // CONNECT's Host names the destination. Keep Node from deriving the
+        // proxy's TLS identity from it. IP literals use the socket host, no SNI.
+        Object.assign(opts, getAgentCAOptions())
+        opts.servername = isIP(proxyHost) ? '' : proxyHost
       }
       if (username) {
         const auth = Buffer.from(`${username}:${password}`).toString('base64')
         opts.headers['Proxy-Authorization'] = `Basic ${auth}`
       }
-      request(opts)
-        .on('error', (e) => {
-          console.error(`fail to connect proxy: ${e.message}`)
-          reject(e)
-        })
-        .on('connect', (res, socket) => {
-          resolve({ socket })
-        })
-        .end()
+      const req = transport.request(opts)
+      const timer = readyTimeout > 0 && setTimeout(() => {
+        req.destroy(new Error('Proxy CONNECT timed out'))
+      }, readyTimeout)
+      req.once('error', err => {
+        clearTimeout(timer)
+        reject(err)
+      })
+      req.once('connect', (res, socket, head) => {
+        clearTimeout(timer)
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          socket.destroy()
+          return reject(new Error(`Proxy CONNECT failed (HTTP ${res.statusCode})`))
+        }
+        // A server greeting can arrive with the final CONNECT headers.
+        if (head.length) socket.unshift(head)
+        resolve({ socket })
+      })
+      req.end()
     })
   }
-  const type = protocol.includes('5') ? 5 : 4
+  // socks:// without a version number is SOCKS5, as the proxy-format wiki page
+  // says and socks-proxy-agent reads it
+  const type = protocol === 'socks:' || protocol.includes('5') ? 5 : 4
   const options = {
     proxy: {
       ...proxyAddress(hostname),
@@ -106,7 +126,6 @@ export default (initOptions) => {
       port
     }
   }
-
   // use socks proxy
   return SocksClient.createConnection(options)
 }

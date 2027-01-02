@@ -71,3 +71,41 @@ test('sqlite rolls back the entire bookmark batch on serialization failure', asy
   assert.equal(await dbAction('bookmarks', 'findOne', { _id: 'batch-b' }), null)
   assert.deepEqual(await dbAction('bookmarks', 'insert', batch), batch)
 })
+
+test('sqlite keeps legacy numeric keys separate from text keys across CRUD', async () => {
+  const ids = [0, 42, '42', '42.0']
+  const docs = ids.map(_id => ({ _id, title: 'original' }))
+  await dbAction('bookmarks', 'insert', docs)
+  for (const doc of docs) {
+    assert.deepEqual(await dbAction('bookmarks', 'findOne', { _id: doc._id }), doc)
+  }
+  await dbAction('bookmarks', 'update', { _id: 42 }, { title: 'changed' })
+  await dbAction('bookmarks', 'update', { _id: 0 }, { title: 'upsert' }, { upsert: true })
+  assert.equal((await dbAction('bookmarks', 'findOne', { _id: 0 })).title, 'upsert')
+  assert.equal((await dbAction('bookmarks', 'findOne', { _id: 42 })).title, 'changed')
+  await dbAction('bookmarks', 'remove', { _id: 42 })
+  const remaining = await dbAction('bookmarks', 'find')
+  assert.equal(remaining.some(row => row._id === 42), false)
+  assert.deepEqual(remaining.find(row => row._id === '42.0'), docs[3])
+})
+
+test('partial preference saves upgrade legacy settings without enabling desktop features', async () => {
+  const { saveUserConfig } = await import('../../src/app/lib/user-config.js')
+  const key = { _id: 'userConfig' }
+  await dbAction('data', 'insert', { ...key, pasteWhenContextMenu: true, allowMultiInstance: true })
+  await saveUserConfig({ fontSize: 20 })
+  assert.deepEqual(await dbAction('data', 'findOne', key), { ...key, rightClickBehavior: 'paste', fontSize: 20 })
+})
+
+test('viewer trust persists explicit approvals and checks the key again when forgetting', async () => {
+  const trust = await import('../../src/app/lib/remote-trust.js')
+  const server = 'broker.example:443'
+  const fingerprint = Buffer.alloc(32, 1).toString('base64url')
+  const different = Buffer.alloc(32, 2).toString('base64url')
+  await trust.change(server, fingerprint)
+  await assert.rejects(trust.change(server, different), /changed/)
+  await assert.rejects(trust.change(server, different, true), /changed/)
+  assert.deepEqual(await trust.list(), [{ server, fingerprint }])
+  await trust.change(server, fingerprint, true)
+  assert.deepEqual(await trust.list(), [])
+})

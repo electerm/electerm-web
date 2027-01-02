@@ -6,7 +6,7 @@ import pug from 'pug'
 import { build } from 'vite'
 import { listItermThemes } from '../../src/app/lib/iterm-theme.js'
 import { rendererAssets } from '../../src/app/lib/renderer-assets.js'
-import { startupPalette } from '../../src/client/web-components/startup-theme.js'
+import { startupPalette } from '../../src/client/web-components/startup-theme.ts'
 
 test('the active iTerm theme can be requested without sending the full catalog', async () => {
   const catalog = await listItermThemes()
@@ -45,8 +45,8 @@ test('the loading page restores imported colors and falls back per invalid or mi
 
 test('preloads static imports once and places lazy styles before user overrides when they load', () => {
   const manifest = {
-    'src/client/entry-web/basic.js': { file: 'basic.js', css: ['basic.css'] },
-    'src/client/entry-web/electerm.jsx': {
+    'src/client/entry-web/basic.ts': { file: 'basic.js', css: ['basic.css'] },
+    'src/client/entry-web/electerm.tsx': {
       file: 'electerm.js',
       imports: ['shared', 'icons'],
       dynamicImports: ['editor'],
@@ -55,7 +55,7 @@ test('preloads static imports once and places lazy styles before user overrides 
     shared: { file: 'shared.js', imports: ['icons'], css: ['shared.css'] },
     icons: { file: 'icons.js', imports: ['shared'] },
     editor: { file: 'editor.js', css: ['editor.css'] },
-    'src/client/entry-web/worker.js': { file: 'worker.js' }
+    'src/client/entry-web/worker.ts': { file: 'worker.js' }
   }
   const assets = rendererAssets(manifest)
   assert.deepEqual(assets, {
@@ -80,7 +80,8 @@ test('the production bootstrap initializes window.pre before loading shared UI c
     build: { write: false }
   })
   const files = new Map(output.map(item => [item.fileName, item]))
-  assert.ok(output.some(chunk => chunk.moduleIds?.some(id => /web-components[\\/]vnc-clipboard\.js$/.test(id))))
+  assert.ok(output.some(chunk => chunk.moduleIds?.some(id => /web-components[\\/]vnc-clipboard\.ts$/.test(id))))
+  assert.ok(output.some(chunk => chunk.moduleIds?.some(id => /web-components[\\/]web-xterm\.ts$/.test(id))))
   const manifest = JSON.parse(files.get('.vite/manifest.json').source)
   const { styles, preloadChunks } = rendererAssets(manifest)
   assert.ok(styles.length > 0)
@@ -95,15 +96,19 @@ test('the production bootstrap initializes window.pre before loading shared UI c
   // The renderer delegates horizontal gestures to native tab scrolling.
   // The web override must hide only the scrollbar, including in Firefox.
   const css = styles.map(name => files.get(name).source).join('\n')
+  assert.match(css, /\.vnc-session-mount\s*\{[^}]*zoom:\s*var\(--web-surface-zoom/)
+  assert.match(css, /\.web-narrow-settings\)\s+\.setting-row-right\s*\{[^}]*display:\s*none/)
   assert.match(css, /\.tabs-inner\s*\{[^}]*scrollbar-width:\s*none/)
   assert.doesNotMatch(css, /\.tabs-inner\s*\{[^}]*overflow(?:-x)?:\s*(?:hidden|clip)/)
-  // basic.js starts a classic worker, so it must stay self-contained.
-  const worker = manifest['src/client/entry-web/worker.js']
+  // The picker filters dotfiles until the address bar's eye button is clicked.
+  assert.doesNotMatch(css, /\.file-dialog-header[^{}]*\.anticon-eye(?:-invisible)?\b[^{}]*\{[^}]*display:\s*none/)
+  // Keep the worker entry independent of the DOM and renderer chunks.
+  const worker = manifest['src/client/entry-web/worker.ts']
   assert.deepEqual(files.get(worker.file).imports, [])
 
   // Rolldown can place a dependency shared with the file dialog into the
   // renderer chunk. Its top-level code needs the bridge and worker already set.
-  const initial = new Set([manifest['src/client/entry-web/basic.js'].file])
+  const initial = new Set([manifest['src/client/entry-web/basic.ts'].file])
   for (const name of initial) {
     const chunk = files.get(name)
     for (const id of chunk.moduleIds) {

@@ -1,45 +1,42 @@
-import fs from 'fs'
-import globalState from './global-state.js'
+import fs from 'node:fs'
 import _ from 'lodash'
 
-const onWatch = _.debounce(() => {
-  try {
-    const filePath = globalState.get('watchFilePath')
-    if (fs.existsSync(filePath)) {
-      const text = fs.readFileSync(filePath, 'utf8')
-      globalState.get('win').webContents.send('file-change', text)
-    } else {
-      console.log('Watched file no longer exists')
-      globalState.get('win').webContents.send('file-deleted')
+// Browser tabs have separate common sockets, even for the same signed-in user.
+const watches = new WeakMap()
+
+export function watchFile (path, owner) {
+  if (owner.readyState !== 1) return
+  const previous = watches.get(owner)
+  if (previous?.path === path) return
+  previous?.stop()
+
+  const onWatch = _.debounce(async () => {
+    try {
+      const text = await fs.promises.readFile(path, 'utf8')
+      notify('file-change', text)
+    } catch (err) {
+      if (err.code === 'ENOENT') notify('file-deleted')
+      else notify('file-read-error', err.message)
     }
-  } catch (e) {
-    console.error('Error reading file:', e)
-    globalState.get('win').webContents.send('file-read-error', e.message)
+  }, 300)
+  function notify (type, payload) {
+    if (watches.get(owner)?.stop === stop && owner.readyState === 1) {
+      owner.s({ type, payload })
+    }
   }
-}, 300, { leading: false, trailing: true })
-
-export const watchFile = (path) => {
-  const prev = globalState.get('watchFilePath')
-  if (prev && prev !== path) {
-    fs.unwatchFile(prev, onWatch)
+  function stop () {
+    watches.delete(owner)
+    onWatch.cancel()
+    fs.unwatchFile(path, onWatch)
+    owner.off('close', stop)
   }
-  globalState.set('watchFilePath', path)
-  fs.watchFile(path, onWatch)
+  fs.watchFile(path, { persistent: false }, onWatch)
+  watches.set(owner, { path, stop })
+  // Common sockets use once() for RPC replies. stop removes this listener.
+  owner.on('close', stop)
 }
 
-export const unwatchFile = (path) => {
-  if (process.platform === 'win32' && globalState.get('watchFilePath') !== path) return
-  globalState.set('watchFilePath', '')
-  fs.unwatchFile(path, onWatch)
+export function unwatchFile (path, owner) {
+  const watch = watches.get(owner)
+  if (watch && watch.path === path) watch.stop()
 }
-
-const cleanWatchFile = () => {
-  const filePath = globalState.get('watchFilePath')
-  globalState.set('watchFilePath', '')
-  if (!filePath) {
-    return
-  }
-  fs.unwatchFile(filePath, onWatch)
-}
-
-process.on('exit', cleanWatchFile)

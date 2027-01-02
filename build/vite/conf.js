@@ -5,12 +5,13 @@ import { resolve } from 'path'
 import def from './def.js'
 import settingsExtensions from './settings-extensions.js'
 import remoteViewer from './remote-viewer.js'
+import webViewport from './web-viewport.js'
 
 function buildInput () {
   return {
-    electerm: resolve(cwd, 'src/client/entry-web/electerm.jsx'),
-    basic: resolve(cwd, 'src/client/entry-web/basic.js'),
-    worker: resolve(cwd, 'src/client/entry-web/worker.js')
+    electerm: resolve(cwd, 'src/client/entry-web/electerm.tsx'),
+    basic: resolve(cwd, 'src/client/entry-web/basic.ts'),
+    worker: resolve(cwd, 'src/client/entry-web/worker.ts')
   }
 }
 
@@ -19,14 +20,14 @@ export default defineConfig({
   // Keep preloaded chunks and assets on the same deployment path as the entry.
   base: './',
   plugins: [
-    // commonjs(),
+    webViewport(),
     settingsExtensions(),
     remoteViewer(),
     react({ include: /\.(mdx|js|jsx|ts|tsx|mjs)$/ })
   ],
   define: def,
   publicDir: false,
-  // the login page's 3D logo model (simple-auth/login-logo-3d.js) is imported
+  // the login page's 3D logo model (simple-auth/login-logo-3d.ts) is imported
   // as a URL and emitted next to the other assets
   assetsInclude: ['**/*.glb'],
   legacy: {
@@ -37,7 +38,7 @@ export default defineConfig({
       'ironrdp-wasm': resolve(cwd, 'node_modules/ironrdp-wasm/pkg/rdp_client.js'),
       '@novnc/novnc/core/rfb': resolve(cwd, 'node_modules/@novnc/novnc/core/rfb.js'),
       // VncSession expects a synchronous clipboard. Browsers read it asynchronously.
-      './clipboard-sync.js': resolve(cwd, 'src/client/web-components/vnc-clipboard.js'),
+      './clipboard-sync.js': resolve(cwd, 'src/client/web-components/vnc-clipboard.ts'),
       // @xterm/addon-ligatures bundles lru-cache@11, which calls
       // channel()/tracingChannel() from node:diagnostics_channel at import time.
       // In the renderer (browser) context Vite stubs Node builtins and the call
@@ -79,7 +80,7 @@ export default defineConfig({
             },
             {
               name: 'vendor-utils',
-              test: /node_modules[\\/](lodash-es|manate|classnames|json-deep-copy|fast-deep-equal|filesize|dayjs|nanoid|uid|is-plain-object|copy-to-clipboard)[\\/]/,
+              test: /node_modules[\\/](lodash-es|@electerm[\\/]manate|classnames|json-deep-copy|fast-deep-equal|filesize|dayjs|nanoid|uid|is-plain-object|copy-to-clipboard)[\\/]/,
               priority: 18
             },
             {

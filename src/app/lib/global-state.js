@@ -14,7 +14,6 @@ class GlobalState {
       rawArgs: null,
       loadTime: null,
       initTime: Date.now(),
-      watchFilePath: '',
       oldRectangle: null,
       serverPort: null,
       isSecondInstance: false

@@ -24,6 +24,7 @@ import {
   deleteWidget
 } from '../widgets/load-widget.js'
 import globalState from './global-state.js'
+import { watchFile, unwatchFile } from './watch-file.js'
 import { getEnv } from './get-constants.js'
 
 // The startup read is the renderer's first db call: a brand new db has to be
@@ -51,9 +52,11 @@ const globs = {
   dbAction,
   loadInitData,
   saveAIChatImageTurn,
+  trustedRemoteServers: lazy(() => import('./remote-trust.js'), 'list'),
+  forgetRemoteServer: async ({ server, fingerprint }) => (await import('./remote-trust.js')).change(server, fingerprint, true),
   lookup: lazy(() => import('./lookup.js'), 'default'),
-  watchFile: lazy(() => import('./watch-file.js'), 'watchFile'),
-  unwatchFile: lazy(() => import('./watch-file.js'), 'unwatchFile'),
+  watchFile,
+  unwatchFile,
   listSerialPorts: async () => (await import('./serial-port.js')).listSerialPorts(),
   checkDbUpgrade,
   doUpgrade,
@@ -134,7 +137,11 @@ export function runSync (ws, msg) {
   // synchronous throw inside this handler instead of letting it escape into the
   // dispatcher and leave the renderer's promise unsettled forever.
   Promise.resolve()
-    .then(() => globs[func](...args))
+    .then(() => {
+      const handler = globs[func]
+      if (handler === watchFile || handler === unwatchFile) return handler(args[0], ws)
+      return handler(...args)
+    })
     .then(data => {
       ws.s({
         data,
